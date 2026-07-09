@@ -1,0 +1,272 @@
+/**
+ * Update Info — lets a teammate refresh the Logger's data lists (log
+ * entries, links, whitelabel partners, etc.) from a single shared JSON
+ * file, without reinstalling the extension. The user downloads
+ * logger-data.json from wherever it's shared (OneDrive link, Confluence
+ * attachment, etc.) and picks that downloaded file here.
+ *
+ * Any filename works — we don't require an exact match, since
+ * downloads/syncs frequently rename files (e.g. "logger-data (1).json").
+ *
+ * Writes go straight into the same localStorage keys index.js already
+ * reads via getWhitelabelLinks() / getLogEntries() / etc. — see the
+ * "seed-or-load" helpers in index.js. Nothing here touches the network.
+ */
+
+// key in the JSON file → { label, storageKey, mode }
+// mode 'raw'      → store the tuple array exactly as given
+// mode 'nameUrl'  → [url, label] tuples → [{name, url}, ...]
+// mode 'labelText'→ [label, text] tuples → [{label, text}, ...]
+const SCHEMA = {
+  logEntries:       { label: 'Logger entries',      storageKey: 'logger_logentries',      mode: 'raw' },
+  linkList:         { label: 'Top shortcuts',       storageKey: 'logger_links',           mode: 'nameUrl' },
+  whitelabelLinks:  { label: 'Whitelabel partners',  storageKey: 'logger_whitelabel',      mode: 'nameUrl' },
+  handbookLinks:    { label: 'Handbook links',       storageKey: 'logger_handbook',        mode: 'nameUrl' },
+  formulasLinks:    { label: 'Formulas / forms',     storageKey: 'logger_formulas',        mode: 'nameUrl' },
+  phoneticAlphabet: { label: 'Phonetic alphabet',    storageKey: 'logger_phonetic',        mode: 'raw' },
+  copyPasteMenu:    { label: 'Copy/Paste menu',      storageKey: 'logger_quick_copy',      mode: 'labelText' },
+  ticketBaseUrl:    { label: 'Ticket base URL',      storageKey: 'logger_ticket_base_url', mode: 'string' },
+};
+
+const DATA_UPDATED_KEY = 'logger_data_updated_at';
+
+const pickFileBtn     = document.getElementById('pickFileBtn');
+const fileInput       = document.getElementById('fileInput');
+const fileBadge       = document.getElementById('fileBadge');
+const pasteInput      = document.getElementById('pasteInput');
+const pasteBtn        = document.getElementById('pasteBtn');
+const pickMessage     = document.getElementById('pickMessage');
+const lastUpdatedEl   = document.getElementById('lastUpdated');
+const previewCard     = document.getElementById('previewCard');
+const previewBody     = document.getElementById('previewBody');
+const previewWarnings = document.getElementById('previewWarnings');
+const applyBtn        = document.getElementById('applyBtn');
+const applyMessage    = document.getElementById('applyMessage');
+
+let pendingData = null; // parsed + validated JSON, ready to apply
+
+showLastUpdated();
+
+pickFileBtn.addEventListener('click', () => {
+  // Reset the input's value first — otherwise some browsers treat picking
+  // the exact same file path twice in a row as "no change" and either
+  // skip the change event or hand back a stale cached File object instead
+  // of re-reading the edited file from disk.
+  fileInput.value = '';
+  fileInput.click();
+});
+fileInput.addEventListener('change', handleFilePicked);
+pasteBtn.addEventListener('click', handlePastedText);
+applyBtn.addEventListener('click', applyUpdate);
+
+function showLastUpdated() {
+  const stamp = localStorage.getItem(DATA_UPDATED_KEY);
+  if (!stamp) return;
+  const d = new Date(stamp);
+  const formatted = isNaN(d) ? stamp : formatDateTimeDE(d);
+  lastUpdatedEl.textContent = `Last update applied: ${formatted}`;
+  lastUpdatedEl.classList.remove('hidden');
+}
+
+function formatDateTimeDE(d) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function handleFilePicked(event) {
+  pendingData = null;
+  previewCard.classList.add('hidden');
+  applyMessage.textContent = '';
+  pickMessage.innerHTML = '';
+
+  const file = (event.target.files || [])[0];
+  if (!file) return;
+
+  fileBadge.textContent = file.name;
+  fileBadge.classList.remove('hidden');
+
+  if (!file.name.toLowerCase().endsWith('.json')) {
+    pickMessage.innerHTML = `<div class="err">${escapeHtml(file.name)} doesn't look like a .json file. Pick the logger-data.json file you downloaded.</div>`;
+    return;
+  }
+
+  loadJsonFile(file);
+}
+
+function loadJsonFile(file) {
+  const reader = new FileReader();
+  reader.onerror = () => {
+    pickMessage.innerHTML = `<div class="err">Could not read ${escapeHtml(file.name)} from that folder.</div>`;
+  };
+  reader.onload = () => {
+    const mtime = file.lastModified ? new Date(file.lastModified) : null;
+    const mtimeStr = mtime ? ` (last modified ${formatDateTimeDE(mtime)})` : '';
+    parseAndPreview(reader.result, file.name, mtimeStr);
+  };
+  reader.readAsText(file);
+}
+
+function handlePastedText() {
+  pendingData = null;
+  previewCard.classList.add('hidden');
+  applyMessage.textContent = '';
+  pickMessage.innerHTML = '';
+  fileBadge.classList.add('hidden');
+
+  const text = pasteInput.value.trim();
+  if (!text) {
+    pickMessage.innerHTML = `<div class="err">Paste the JSON text first.</div>`;
+    return;
+  }
+  parseAndPreview(text, 'pasted text', '');
+}
+
+// Shared by both the file-upload and paste paths.
+function parseAndPreview(text, sourceLabel, extraLabel) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    pickMessage.innerHTML = `<div class="err">${escapeHtml(sourceLabel)} is not valid JSON: ${escapeHtml(err.message)}</div>`;
+    return;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    pickMessage.innerHTML = `<div class="err">${escapeHtml(sourceLabel)} must contain a JSON object with list names as keys.</div>`;
+    return;
+  }
+
+  // Confluence (and some editors/chat tools) auto-linkify bare URLs, turning
+  // "https://example.com" into "[https://example.com](https://example.com)"
+  // when the text is copied out. That breaks the extension's own link
+  // detection (it no longer starts with "http"), so unwrap any string that
+  // is ENTIRELY a markdown link before we use it.
+  let linksFixed = 0;
+  function unwrapMarkdownLinks(value) {
+    if (typeof value === 'string') {
+      const m = value.match(/^\[([^\]]*)\]\(([^)]*)\)$/);
+      if (m) { linksFixed++; return m[2]; }
+      return value;
+    }
+    if (Array.isArray(value)) return value.map(unwrapMarkdownLinks);
+    if (value && typeof value === 'object') {
+      const out = {};
+      for (const k of Object.keys(value)) out[k] = unwrapMarkdownLinks(value[k]);
+      return out;
+    }
+    return value;
+  }
+  parsed = unwrapMarkdownLinks(parsed);
+
+  const fixedNote = linksFixed > 0
+    ? ` — auto-fixed ${linksFixed} markdown-wrapped link${linksFixed === 1 ? '' : 's'}`
+    : '';
+  pickMessage.innerHTML = `<div class="ok">Loaded ${escapeHtml(sourceLabel)}${escapeHtml(extraLabel)}${escapeHtml(fixedNote)}</div>`;
+  renderPreview(parsed);
+}
+
+function isValidForKey(key, value) {
+  return SCHEMA[key].mode === 'string' ? typeof value === 'string' : Array.isArray(value);
+}
+
+function renderPreview(parsed) {
+  const knownKeys = Object.keys(SCHEMA);
+  const foundKeys = Object.keys(parsed).filter((k) => knownKeys.includes(k) && isValidForKey(k, parsed[k]));
+  const unknownKeys = Object.keys(parsed).filter((k) => !knownKeys.includes(k));
+  const badShapeKeys = Object.keys(parsed).filter((k) => knownKeys.includes(k) && !isValidForKey(k, parsed[k]));
+
+  if (foundKeys.length === 0) {
+    pickMessage.innerHTML = `<div class="err">No recognized lists found. Expected one or more of: ${knownKeys.join(', ')}.</div>`;
+    return;
+  }
+
+  previewBody.innerHTML = '';
+  foundKeys.forEach((key) => {
+    const row = document.createElement('tr');
+    const nameCell = document.createElement('td');
+    nameCell.textContent = SCHEMA[key].label;
+    const countCell = document.createElement('td');
+    countCell.className = 'count';
+    countCell.textContent = SCHEMA[key].mode === 'string' ? parsed[key] : parsed[key].length;
+    row.appendChild(nameCell);
+    row.appendChild(countCell);
+    previewBody.appendChild(row);
+  });
+
+  const warnings = [];
+  if (unknownKeys.length) warnings.push(`Ignoring unrecognized key(s): ${unknownKeys.join(', ')}.`);
+  if (badShapeKeys.length) warnings.push(`Ignoring key(s) that aren't arrays: ${badShapeKeys.join(', ')}.`);
+  const skippedKeys = knownKeys.filter((k) => !foundKeys.includes(k));
+  if (skippedKeys.length) warnings.push(`Not included in this file, so left unchanged: ${skippedKeys.map((k) => SCHEMA[k].label).join(', ')}.`);
+
+  previewWarnings.innerHTML = warnings.length
+    ? `<div class="warn">${warnings.map(escapeHtml).join('<br>')}</div>`
+    : '';
+
+  pendingData = {};
+  foundKeys.forEach((key) => { pendingData[key] = parsed[key]; });
+
+  // Reset the Apply button back to its normal, ready-to-click state every
+  // time fresh data is loaded (it may have been left disabled/labeled
+  // "Applied" from a previous round).
+  applyBtn.disabled = false;
+  applyBtn.classList.add('ready');
+  applyBtn.innerHTML = '✓&nbsp;&nbsp;Apply update';
+  applyMessage.innerHTML = '';
+
+  previewCard.classList.remove('hidden');
+  // Bring the review table + Apply button into view automatically — no
+  // manual scrolling needed to get from "Load pasted text" to "Apply".
+  previewCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function applyUpdate() {
+  if (!pendingData) return;
+
+  Object.keys(pendingData).forEach((key) => {
+    const { storageKey, mode } = SCHEMA[key];
+    const raw = pendingData[key];
+    let toStore;
+    if (mode === 'nameUrl') {
+      toStore = raw.map(([url, name]) => ({ name, url }));
+    } else if (mode === 'labelText') {
+      toStore = raw.map(([label, text]) => ({ label, text }));
+    } else if (mode === 'string') {
+      localStorage.setItem(storageKey, raw);
+      return;
+    } else {
+      toStore = raw;
+    }
+    localStorage.setItem(storageKey, JSON.stringify(toStore));
+  });
+
+  const now = new Date();
+  localStorage.setItem(DATA_UPDATED_KEY, now.toISOString());
+
+  const updatedLabels = Object.keys(pendingData).map((key) => SCHEMA[key].label);
+  const count = updatedLabels.length;
+
+  // Settle the button so it's obvious the action already happened — no
+  // more pulsing, and the label itself confirms success.
+  applyBtn.disabled = true;
+  applyBtn.classList.remove('ready');
+  applyBtn.innerHTML = '✓&nbsp;&nbsp;Applied';
+
+  applyMessage.innerHTML = `
+    <div class="confirm-banner">
+      <div class="icon">✓</div>
+      <div>
+        <div class="title">Update applied — ${count} list${count === 1 ? '' : 's'} saved</div>
+        <div class="detail">${escapeHtml(updatedLabels.join(', '))}<br>Close this tab and reopen the Logger popup to see the changes.</div>
+      </div>
+    </div>`;
+  applyMessage.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+  showLastUpdated();
+  pendingData = null;
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}

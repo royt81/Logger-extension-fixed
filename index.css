@@ -1,0 +1,1469 @@
+/* ==========================================================================
+   Logger Helper — popup styles
+   Design tokens at the top, layout below, components last.
+   ========================================================================== */
+
+/* ===== Design tokens ===== */
+:root {
+  --bg-top:           #0d1f33;
+  --bg-bottom:        #0a3d27;
+  --surface:          #ffffff;
+  --surface-alt:      #f3f6fb;
+  --surface-hover:    #e4eeff;
+  --border:           #d2dbe8;
+  --border-hover:     #8aaed6;
+  --accent:           #0ea66e;
+  --accent-hover:     #0c9360;
+  --accent-dark:      #073d28;
+  --primary:          #1a6db5;
+  --text-base:        #0d1b2a;
+  --text-muted:       #5c6e82;
+  --text-on-dark:     #ffffff;
+  --item-even:        #cce0ed;
+  --item-odd:         #e5f2f9;
+  --item-hover:       #b8d4ec;
+  --error:            #c0392b;
+  --success-bg:       #d7f7df;
+  --success-border:   #7dcf91;
+  --radius-sm:        4px;
+  --radius-md:        7px;
+  --radius-lg:        10px;
+  --shadow-sm:        0 1px 4px rgba(0,0,0,.09);
+  --shadow-md:        0 4px 14px rgba(0,0,0,.17);
+  --t:                .14s ease;
+}
+
+/* ===== Reset ===== */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  color: var(--text-base);
+}
+
+html, body { min-width: 360px; }
+
+body {
+  font-size: 14px;
+  background: linear-gradient(160deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
+  min-height: 100vh;
+}
+
+/* ===== Version footer ===== */
+#version-footer {
+  text-align: center;
+  font-size: 10px;
+  color: var(--text-muted, #888);
+  padding: 4px 0 6px;
+  opacity: 0.6;
+}
+
+/* ===== Main container ===== */
+#contact {
+  position: relative;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 320px;
+  max-width: 420px;
+}
+
+/* ===== Initial input + submit button ===== */
+.contactObject {
+  font-size: 14px;
+  padding: 7px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  transition: border-color var(--t), box-shadow var(--t);
+}
+
+.contactObject:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(14,166,110,.16);
+}
+
+#nameInput { width: 100%; }
+
+#button {
+  width: 100%;
+  cursor: pointer;
+  background: var(--accent);
+  color: var(--text-on-dark);
+  border: none;
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: .03em;
+  transition: background var(--t), transform var(--t);
+}
+
+#button:hover  { background: var(--accent-hover); }
+#button:active { transform: scale(.98); }
+
+/* ===== Top bar ===== */
+#topBar {
+  display: flex;
+  flex-direction: row;
+  gap: 2px;
+  background: rgba(255,255,255,.07);
+  border: 1px solid rgba(255,255,255,.13);
+  border-radius: var(--radius-lg);
+  padding: 6px 10px;
+  overflow: hidden;
+}
+
+.topBarButton {
+  flex: 1;
+  padding: 7px 2px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .03em;
+  text-align: center;
+  border: none;
+  border-right: 1px solid rgba(255,255,255,.12);
+  background: rgba(255,255,255,.10);
+  color: var(--text-on-dark);
+  cursor: pointer;
+  transform: skewX(-14deg);
+  transition: background var(--t);
+}
+
+.topBarButton:last-child {
+  border-right: none;
+}
+
+.topBarButton span {
+  display: block;
+  transform: skewX(14deg);
+  color: var(--text-on-dark);
+}
+
+.topBarButton:hover {
+  background: var(--accent);
+}
+
+.topBarButton:active {
+  background: var(--accent-hover);
+}
+
+/* ===== Main content column ===== */
+#mainSideContact {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ===== Shared card shell ===== */
+#oldDate,
+#eventList,
+#shortcutsWrapper,
+#MPCalculator,
+#textCompare {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+/* ===== Date shortcuts ===== */
+#oldDate {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dateUnit {
+  padding: 5px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background var(--t), border-color var(--t);
+}
+
+.dateUnit:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-hover);
+}
+
+/* ===== Work day calculator ===== */
+#workDayCalc {
+  border-top: 1px solid var(--border);
+  padding-top: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.calcToggle {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background var(--t), border-color var(--t);
+}
+
+.calcToggle:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-hover);
+}
+
+.calcArrow { font-size: 10px; }
+
+#workDayCalcBody {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 4px;
+  max-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: max-height 0.28s ease, opacity 0.2s ease;
+}
+
+#workDayCalcBody.open {
+  max-height: 280px;
+  opacity: 1;
+}
+
+.calcRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.calcLabel {
+  font-size: 12px;
+  color: var(--text-muted);
+  min-width: 62px;
+  flex-shrink: 0;
+}
+
+.calcInput {
+  flex: 1;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 12px;
+  transition: border-color var(--t), background var(--t);
+}
+
+.calcInput:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(14,166,110,.12);
+}
+
+.calcInput.calc-result {
+  background: var(--success-bg);
+  border-color: var(--success-border);
+  cursor: pointer;
+}
+
+.calcCalBtn {
+  flex-shrink: 0;
+  padding: 3px 5px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background var(--t);
+}
+
+.calcCalBtn:hover { background: var(--surface-hover); }
+
+.calcTodayBtn {
+  flex-shrink: 0;
+  padding: 3px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background var(--t), color var(--t);
+}
+
+.calcTodayBtn:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.calcHiddenDate {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  width: 0;
+  height: 0;
+}
+
+.calcButton {
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: var(--accent-dark);
+  color: #d8f9ee;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--t), color var(--t);
+}
+
+.calcButton:hover {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+/* ===== Logger entry list ===== */
+#eventList {
+  display: flex;
+  flex-direction: column;
+  max-height: 165px;
+  overflow-y: auto;
+}
+
+.item {
+  padding: 7px 10px;
+  font-size: 13px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+  transition: background var(--t);
+}
+
+.item:last-child { border-bottom: none; }
+.item-even { background: var(--item-even); }
+.item-odd  { background: var(--item-odd); }
+.item:hover { background: var(--item-hover); }
+
+/* ===== Top shortcut links ===== */
+#shortcutsWrapper {
+  display: flex;
+  flex-direction: column;
+}
+
+#shortcutsTable {
+  padding: 6px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+#linksAddBtn {
+  border-top: 1px solid var(--border);
+  padding: 4px 8px;
+  text-align: center;
+  color: var(--accent);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background var(--t), color var(--t);
+}
+
+#linksAddBtn:hover {
+  background: var(--surface-hover);
+  color: var(--accent-hover);
+}
+
+.link-element {
+  padding: 5px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 13px;
+  text-align: center;
+  cursor: pointer;
+  transition: background var(--t), border-color var(--t);
+}
+
+.link-element:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-hover);
+}
+
+/* ===== MP Calculator ===== */
+#MPCalculator {
+  padding: 10px;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#warningLabel {
+  font-size: 11px;
+  text-align: center;
+  color: var(--text-muted);
+  background: var(--surface-alt);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+}
+
+#inputElements {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.MPCalculatorInput {
+  flex: 1;
+  padding: 5px 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 13px;
+  transition: border-color var(--t), box-shadow var(--t);
+}
+
+.MPCalculatorInput:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(14,166,110,.13);
+}
+
+#calculate {
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: var(--accent-dark);
+  color: #d8f9ee;
+  text-align: center;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background var(--t), color var(--t);
+}
+
+#calculate:hover {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+#mpResult {
+  text-align: center;
+  font-size: 13px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  min-height: 0;
+}
+
+#mpResult:empty { display: none; }
+
+#mpResult.mpResult-ok {
+  background: var(--success-bg);
+  border: 1px solid var(--success-border);
+  color: var(--accent-dark);
+  font-weight: 600;
+}
+
+#mpResult.mpResult-error {
+  background: #fdecea;
+  border: 1px solid #f5b7b1;
+  color: var(--error);
+}
+
+/* ===== Sidebars ===== */
+@keyframes slideDown {
+  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0)    scale(1);    }
+}
+
+@keyframes slideIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0);    }
+}
+
+#whitelabelSidebar,
+#handbookSidebar,
+#formulasSidebar,
+#notesSidebar,
+#phoneticSidebar,
+#toolsSidebar {
+  position: absolute;
+  top: 50px;
+  right: 10px;
+  width: 210px;
+  max-height: 75vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  padding: 6px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  animation: slideDown 0.18s ease forwards;
+}
+
+.whitelabel-link,
+.handbook-link,
+.formulas-link,
+.copyPaste-item {
+  padding: 6px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background var(--t), border-color var(--t);
+}
+
+.whitelabel-link:hover,
+.handbook-link:hover,
+.formulas-link:hover,
+.copyPaste-item:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-hover);
+}
+
+.copyPaste-item.copied {
+  background: var(--success-bg);
+  border-color: #93d8a6;
+}
+
+/* ===== Thin scrollbars ===== */
+#phoneticSidebar {
+  width: 200px;
+  gap: 0;
+  padding: 8px;
+}
+
+.phonetic-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 0 4px 6px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+}
+
+.phonetic-table {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.phonetic-row {
+  display: grid;
+  grid-template-columns: 30px 1fr;
+  align-items: center;
+  padding: 3px 4px;
+  border-radius: var(--radius-sm);
+  transition: background var(--t);
+}
+
+.phonetic-row:hover {
+  background: var(--surface-hover);
+}
+
+.phonetic-letter {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.phonetic-word {
+  font-size: 13px;
+  color: var(--text-base);
+}
+
+/* ===== Thin scrollbars ===== */
+#eventList::-webkit-scrollbar,
+#shortcutsTable::-webkit-scrollbar,
+#whitelabelSidebar::-webkit-scrollbar,
+#handbookSidebar::-webkit-scrollbar,
+#formulasSidebar::-webkit-scrollbar,
+#notesSidebar::-webkit-scrollbar,
+#phoneticSidebar::-webkit-scrollbar,
+#toolsSidebar::-webkit-scrollbar {
+  width: 5px;
+}
+
+#eventList::-webkit-scrollbar-thumb,
+#shortcutsTable::-webkit-scrollbar-thumb,
+#whitelabelSidebar::-webkit-scrollbar-thumb,
+#handbookSidebar::-webkit-scrollbar-thumb,
+#formulasSidebar::-webkit-scrollbar-thumb,
+#notesSidebar::-webkit-scrollbar-thumb,
+#phoneticSidebar::-webkit-scrollbar-thumb,
+#toolsSidebar::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 99px;
+}
+
+/* ===== Notes sidebar ===== */
+.notes-section-label {
+  padding: 3px 6px 2px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--text-muted);
+}
+
+.notes-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 0;
+}
+
+.quick-copy-form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  background: var(--surface-alt);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  animation: slideDown 0.15s ease forwards;
+}
+
+.notes-add-btn {
+  width: 100%;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--border-hover);
+  background: var(--surface-alt);
+  color: var(--accent);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background var(--t), border-color var(--t);
+}
+
+.notes-add-btn:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+}
+
+.notes-empty {
+  padding: 8px 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.notes-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  transition: background var(--t), border-color var(--t);
+}
+
+.notes-item:hover {
+  background: var(--surface-alt);
+  border-color: var(--border);
+}
+
+.notes-item-title {
+  flex: 1;
+  font-size: 13px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background var(--t);
+}
+
+.notes-item-title:hover {
+  background: var(--surface-hover);
+}
+
+.notes-item-title.copied {
+  background: var(--success-bg);
+}
+
+.notes-delete-btn {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: background var(--t), color var(--t), border-color var(--t), opacity var(--t);
+}
+
+.notes-item:hover .notes-delete-btn {
+  opacity: 1;
+}
+
+.notes-delete-btn:hover {
+  background: #fdecea;
+  border-color: #f5b7b1;
+  color: var(--error);
+}
+
+.notes-edit-btn {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: background var(--t), color var(--t), border-color var(--t), opacity var(--t);
+}
+
+.notes-item:hover .notes-edit-btn {
+  opacity: 1;
+}
+
+.notes-edit-btn:hover {
+  background: rgba(14,166,110,.12);
+  border-color: var(--accent-dark);
+  color: var(--accent-dark);
+}
+
+/* ===== Note add form / Link add form ===== */
+#noteForm,
+#linkForm {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  animation: slideIn 0.18s ease forwards;
+}
+
+.note-form-input {
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 13px;
+  transition: border-color var(--t), box-shadow var(--t);
+}
+
+.note-form-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(14,166,110,.12);
+}
+
+.note-form-textarea {
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 13px;
+  font-family: inherit;
+  resize: vertical;
+  min-height: 60px;
+  transition: border-color var(--t), box-shadow var(--t);
+}
+
+.note-form-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(14,166,110,.12);
+}
+
+.note-form-btns {
+  display: flex;
+  gap: 6px;
+}
+
+.note-form-save {
+  flex: 1;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: var(--accent-dark);
+  color: #d8f9ee;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--t), color var(--t);
+}
+
+.note-form-save:hover {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.note-form-cancel {
+  flex: 1;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--t), border-color var(--t);
+}
+
+.note-form-cancel:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-hover);
+}
+
+/* ===== Custom shortcut links ===== */
+.link-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 2px 0;
+  flex-shrink: 0;
+}
+
+.link-element-custom {
+  position: relative;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  overflow: hidden;
+  transition: background var(--t), border-color var(--t);
+}
+
+.link-element-custom:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-hover);
+}
+
+.link-element-label {
+  display: block;
+  width: 100%;
+  padding: 5px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.link-delete-btn {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 22px;
+  padding: 0;
+  border: none;
+  border-left: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  cursor: pointer;
+  opacity: 0;
+  transition: background var(--t), color var(--t), opacity var(--t);
+}
+
+.link-element-custom:hover .link-delete-btn {
+  opacity: 1;
+}
+
+.link-delete-btn:hover {
+  background: #fdecea;
+  color: var(--error);
+}
+
+.link-add-btn {
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--border-hover);
+  background: var(--surface-alt);
+  color: var(--accent);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+  cursor: pointer;
+  transition: background var(--t), border-color var(--t);
+}
+
+.link-add-btn:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+}
+
+/* ===== Tools sidebar ===== */
+.tools-item {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: var(--surface-alt);
+  color: var(--text-base);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--t), border-color var(--t), color var(--t);
+}
+
+.tools-item:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-hover);
+  color: var(--accent-dark);
+}
+
+/* Tools sidebar edit mode */
+.tools-edit-btn {
+  width: 100%;
+  padding: 4px;
+  background: none;
+  border: none;
+  color: var(--text-muted, #888);
+  font-size: 14px;
+  cursor: pointer;
+  text-align: center;
+  margin-top: 2px;
+  opacity: 0.6;
+  transition: opacity var(--t);
+}
+.tools-edit-btn:hover { opacity: 1; }
+
+.tools-edit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  margin-bottom: 3px;
+}
+.tools-edit-label {
+  font-size: 13px;
+  color: var(--text-base);
+}
+.tools-edit-label.tools-edit-hidden {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+.tools-edit-toggle {
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--text-muted, #888);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: color var(--t), border-color var(--t);
+}
+.tools-edit-toggle:hover { color: var(--accent); border-color: var(--accent); }
+
+.tools-edit-done {
+  width: 100%;
+  margin-top: 4px;
+  padding: 5px;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 0.85;
+  transition: opacity var(--t);
+}
+.tools-edit-done:hover { opacity: 1; }
+
+.tools-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  margin-bottom: 3px;
+  margin-top: 6px;
+}
+.tools-add-input {
+  width: 100%;
+  padding: 5px 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-base);
+  font-size: 12px;
+}
+.tools-add-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.tools-add-btn {
+  width: 100%;
+  margin-top: 2px;
+  padding: 5px;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 0.85;
+  transition: opacity var(--t);
+}
+.tools-add-btn:hover { opacity: 1; }
+
+/* ===== IBAN Validator panel ===== */
+#ibanPanel {
+  padding: 10px;
+}
+.iban-title {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted, #888);
+  margin-bottom: 8px;
+}
+.iban-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  color: var(--text-base);
+  font-size: 13px;
+  font-family: monospace;
+  letter-spacing: 0.05em;
+  outline: none;
+  transition: border-color var(--t);
+}
+.iban-input:focus { border-color: var(--accent); }
+.iban-result {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 18px;
+}
+.iban-valid   { color: #2e7d32; }
+.iban-invalid { color: #c62828; }
+.iban-bottom-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  gap: 8px;
+}
+.iban-formatted {
+  font-size: 12px;
+  font-family: monospace;
+  color: var(--text-muted, #888);
+  letter-spacing: 0.08em;
+}
+.iban-copy-btn {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  opacity: 0.85;
+  transition: opacity var(--t);
+}
+.iban-copy-btn:hover { opacity: 1; }
+
+/* ===== Compare-text panel ===== */
+#textCompare {
+  padding: 10px;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#textCompareTitle {
+  font-size: 11px;
+  text-align: center;
+  color: var(--text-muted);
+  background: var(--surface-alt);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+}
+
+.textCompare-input {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 13px;
+  font-family: inherit;
+  resize: vertical;
+  min-height: 40px;
+  transition: border-color var(--t), box-shadow var(--t);
+}
+
+.textCompare-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(14,166,110,.13);
+}
+
+#textCompareRun {
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: var(--accent-dark);
+  color: #d8f9ee;
+  text-align: center;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background var(--t), color var(--t);
+}
+
+#textCompareRun:hover {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+#textCompareResult {
+  text-align: center;
+  font-size: 13px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  min-height: 0;
+}
+
+#textCompareResult:empty { display: none; }
+
+#textCompareResult.textCompare-ok {
+  background: var(--success-bg);
+  border: 1px solid var(--success-border);
+  color: var(--accent-dark);
+  font-weight: 600;
+}
+
+#textCompareResult.textCompare-error {
+  background: #fdecea;
+  border: 1px solid #f5b7b1;
+  color: var(--error);
+}
+
+
+/* Ignore-spaces / Ignore-case toggle row inside the compare panel. */
+#textCompareOpts {
+  display: flex;
+  gap: 6px;
+}
+
+.textCompare-opt {
+  flex: 1;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--t), border-color var(--t), color var(--t);
+}
+
+.textCompare-opt:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-hover);
+}
+
+.textCompare-opt.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+/* When the result contains a diff, switch to left-aligned monospace
+   so the two lines line up character-by-character. */
+.textCompare-header {
+  text-align: center;
+  font-weight: 700;
+  padding-bottom: 4px;
+}
+
+.textCompare-line {
+  text-align: left;
+  font-family: ui-monospace, Menlo, Consolas, "Courier New", monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: var(--text-base);
+  padding: 1px 2px;
+}
+
+.textCompare-prefix {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.textCompare-eq {
+  color: var(--text-base);
+}
+
+.textCompare-del,
+.textCompare-ins {
+  background: var(--error);
+  color: #ffffff;
+  font-weight: 700;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+/* ===== Fired-timer notification banner ===== */
+#timerNotifications {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 6px;
+  animation: slideDown 0.2s ease forwards;
+}
+
+.timer-notification-item {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: #fdecea;
+  border: 1px solid #f5b7b1;
+  cursor: pointer;
+  transition: background var(--t);
+}
+
+.timer-notification-item:hover {
+  background: #fad4cf;
+}
+
+.timer-notif-time {
+  font-size: 11px;
+  font-weight: 700;
+  color: #c0392b;
+  flex-shrink: 0;
+}
+
+.timer-notif-msg {
+  font-size: 12px;
+  color: #7b241c;
+  flex: 1;
+}
+
+.timer-notif-dismiss {
+  font-size: 13px;
+  color: #c0392b;
+  opacity: 0.6;
+  flex-shrink: 0;
+}
+
+/* ── Active timer rows ── */
+.timer-active-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  position: relative;
+  transition: background var(--t);
+}
+
+.timer-active-item:hover {
+  background: var(--surface-hover);
+}
+
+.timer-active-msg {
+  font-size: 12px;
+  font-weight: 600;
+  padding-right: 22px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.timer-remaining {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.timer-cancel-btn {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  opacity: 0;
+  transition: background var(--t), color var(--t), opacity var(--t);
+}
+
+.timer-active-item:hover .timer-cancel-btn {
+  opacity: 1;
+}
+
+.timer-cancel-btn:hover {
+  background: #fdecea;
+  color: var(--error);
+}
+
+/* ── Timer panel (within Tools sidebar) ── */
+#timerPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.timer-empty {
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 4px 0;
+}
+
+/* ── Timer add-form ── */
+.timer-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px;
+  background: var(--surface-alt);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  animation: slideDown 0.15s ease forwards;
+}
+
+.timer-mode-toggle {
+  display: flex;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.timer-mode-btn {
+  flex: 1;
+  padding: 4px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  border: none;
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background var(--t), color var(--t);
+}
+
+.timer-mode-btn.active {
+  background: var(--accent-dark);
+  color: #d8f9ee;
+}
+
+.timer-minutes-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.timer-arrow {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-base);
+  font-size: 11px;
+  cursor: pointer;
+  transition: background var(--t);
+  flex-shrink: 0;
+}
+
+.timer-arrow:hover {
+  background: var(--surface-hover);
+}
+
+.timer-minutes-input {
+  width: 40px;
+  text-align: center;
+  padding: 3px 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-base);
+  font-size: 13px;
+  font-family: inherit;
+  /* hide native number spinners */
+  -moz-appearance: textfield;
+}
+
+.timer-minutes-input::-webkit-inner-spin-button,
+.timer-minutes-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+}
+
+.timer-minutes-label {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* ===== Narrow screens ===== */
+@media (max-width: 360px) {
+  body { font-size: 13px; }
+  .item, .link-element { font-size: 12px; }
+}

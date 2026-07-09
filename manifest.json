@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Logger Helper",
+  "version": "1.4.2",
+  "description": "Internal logger, copy-paste templates, date utilities, and shortcuts for customer service.",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Open Logger",
+    "default_icon": {
+      "16": "favicon/favicon-16x16.png",
+      "32": "favicon/favicon-32x32.png"
+    }
+  },
+  "icons": {
+    "16": "favicon/favicon-16x16.png",
+    "32": "favicon/favicon-32x32.png"
+  },
+  "permissions": [
+    "clipboardWrite",
+    "storage"
+  ]
+}
