@@ -18,6 +18,7 @@
 // mode 'nameUrl'  → [url, label] tuples → [{name, url}, ...]
 // mode 'labelText'→ [label, text] tuples → [{label, text}, ...]
 const SCHEMA = {
+  logCode:          { label: 'Log Code (RC tag)',    storageKey: 'logger_log_code',        mode: 'string' },
   logEntries:       { label: 'Logger entries',      storageKey: 'logger_logentries',      mode: 'raw' },
   linkList:         { label: 'Top shortcuts',       storageKey: 'logger_links',           mode: 'nameUrl' },
   whitelabelLinks:  { label: 'Whitelabel partners',  storageKey: 'logger_whitelabel',      mode: 'nameUrl' },

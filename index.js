@@ -39,7 +39,16 @@ const HANDBOOK_KEY        = 'logger_handbook';
 const FORMULAS_KEY        = 'logger_formulas';
 const LOGENTRIES_KEY      = 'logger_logentries';
 const PHONETIC_KEY        = 'logger_phonetic';
+const LOGCODE_KEY         = 'logger_log_code'; // set by update-info.html (SCHEMA.logCode)
 const DATA_UPDATED_KEY    = 'logger_data_updated_at'; // set by update-info.html
+
+// logCode (from a-lists.js) is only the built-in default. Once Update Info
+// has pushed a value — even an explicit empty string, to turn the tag back
+// off — that always wins, same as every other list on this page.
+function getLogCode() {
+  const stored = localStorage.getItem(LOGCODE_KEY);
+  return stored !== null ? stored : logCode;
+}
 
 // Initials prompt elements (created up front so we can prefill from storage).
 const nameInput = document.createElement('input');
@@ -381,9 +390,13 @@ function buildLogList() {
     item.className = `item ${i % 2 === 0 ? 'item-even' : 'item-odd'}`;
     item.innerText = `${dateToday} ${workerInitials}: ${shortLabel}`;
     item.addEventListener('click', () => {
-      // logCode (from a-lists.js) is optional — omit it (and its extra
-      // underscore) entirely when blank, instead of hardcoding "_RC_".
-      const codeTag = (typeof logCode === 'string' && logCode.trim()) ? logCode.trim() + '_' : '';
+      // The log code tag is optional — omit it (and its extra underscore)
+      // entirely when blank, instead of hardcoding "_RC_". getLogCode()
+      // prefers whatever Update Info has pushed to storage over the
+      // a-lists.js default, so the Logger Settings Tool's Log Code field
+      // actually takes effect once pasted through Update Info.
+      const activeLogCode = getLogCode();
+      const codeTag = (typeof activeLogCode === 'string' && activeLogCode.trim()) ? activeLogCode.trim() + '_' : '';
       copyText(`${dateToday}_${codeTag}${workerInitials}: ${fullMessage}`);
     });
     eventList.appendChild(item);
