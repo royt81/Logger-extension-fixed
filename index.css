@@ -1462,6 +1462,99 @@ body {
   color: var(--text-muted);
 }
 
+/* ===== Inline Update Info form ===== */
+#updateInfoForm {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+  animation: slideIn 0.18s ease forwards;
+}
+
+.update-info-textarea {
+  width: 100%;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text-base);
+  font-size: 12px;
+  font-family: 'Cascadia Code', 'Courier New', monospace;
+  resize: vertical;
+  min-height: 80px;
+  transition: border-color var(--t), box-shadow var(--t);
+}
+
+.update-info-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(14,166,110,.12);
+}
+
+.update-info-buttons {
+  display: flex;
+  gap: 6px;
+}
+
+.update-info-submit,
+.update-info-close {
+  flex: 1;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: none;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--t), color var(--t);
+}
+
+.update-info-submit {
+  background: var(--accent-dark);
+  color: #d8f9ee;
+}
+
+.update-info-submit:hover {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.update-info-close {
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+
+.update-info-close:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-hover);
+}
+
+#updateInfoMessage {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  margin-top: -4px;
+  animation: slideIn 0.18s ease forwards;
+}
+
+.update-info-error {
+  background: #fdecea;
+  border: 1px solid #f5b7b1;
+  color: var(--error);
+}
+
+.update-info-success {
+  background: var(--success-bg);
+  border: 1px solid var(--success-border);
+  color: var(--accent-dark);
+  font-weight: 600;
+}
+
 /* ===== Narrow screens ===== */
 @media (max-width: 360px) {
   body { font-size: 13px; }

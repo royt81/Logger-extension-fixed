@@ -42,6 +42,22 @@ const PHONETIC_KEY        = 'logger_phonetic';
 const LOGCODE_KEY         = 'logger_log_code'; // set by update-info.html (SCHEMA.logCode)
 const DATA_UPDATED_KEY    = 'logger_data_updated_at'; // set by update-info.html
 
+// Update Info schema — data structure and validation
+const UPDATE_INFO_SCHEMA = {
+  logCode:          { label: 'Log Code (RC tag)',    storageKey: 'logger_log_code',        mode: 'string' },
+  logEntries:       { label: 'Logger entries',      storageKey: 'logger_logentries',      mode: 'raw' },
+  linkList:         { label: 'Top shortcuts',       storageKey: 'logger_links',           mode: 'nameUrl' },
+  whitelabelLinks:  { label: 'Whitelabel partners',  storageKey: 'logger_whitelabel',      mode: 'nameUrl' },
+  handbookLinks:    { label: 'Handbook links',       storageKey: 'logger_handbook',        mode: 'nameUrl' },
+  formulasLinks:    { label: 'Formulas / forms',     storageKey: 'logger_formulas',        mode: 'nameUrl' },
+  phoneticAlphabet: { label: 'Phonetic alphabet',    storageKey: 'logger_phonetic',        mode: 'raw' },
+  copyPasteMenu:    { label: 'Copy/Paste menu',      storageKey: 'logger_quick_copy',      mode: 'labelText' },
+  ticketBaseUrl:    { label: 'Ticket base URL',      storageKey: 'logger_ticket_base_url', mode: 'string' },
+};
+
+// Inline update info UI state
+let updateInfoFormEl = null;
+
 // logCode (from a-lists.js) is only the built-in default. Once Update Info
 // has pushed a value — even an explicit empty string, to turn the tag back
 // off — that always wins, same as every other list on this page.
@@ -975,8 +991,10 @@ document.addEventListener('click', (event) => {
     (toolsSidebar      && toolsSidebar.contains(event.target));
   const clickedInsideNoteForm = noteFormEl && noteFormEl.contains(event.target);
   const clickedInsideLinkForm = linkFormEl && linkFormEl.contains(event.target);
-  if (!clickedInsideTopBar && !clickedInsideAnyMenu && !clickedInsideNoteForm && !clickedInsideLinkForm) {
+  const clickedInsideUpdateForm = updateInfoFormEl && updateInfoFormEl.contains(event.target);
+  if (!clickedInsideTopBar && !clickedInsideAnyMenu && !clickedInsideNoteForm && !clickedInsideLinkForm && !clickedInsideUpdateForm) {
     closeAllSidebars();
+    closeUpdateInfoForm();
   }
 });
 
@@ -1170,7 +1188,7 @@ function renderToolsSidebar(container, editMode = false) {
     { name: 'Ticket Links',    action: () => { openLink('ticket-links.html'); closeAllSidebars(); } },
     { name: 'IBAN Validator',  action: () => { closeAllSidebars(); toggleIbanPanel(); } },
     { name: 'Compare text',    action: () => { closeAllSidebars(); toggleTextCompare(); } },
-    { name: 'Update Info',     action: () => { openLink('update-info.html'); closeAllSidebars(); } },
+    { name: 'Update Info',     action: () => { closeAllSidebars(); toggleUpdateInfoForm(); } },
   ];
 
   let hidden;
@@ -1856,4 +1874,172 @@ function addWorkDays(startDate, workDays) {
     if (isGermanWorkDay(date)) remaining--;
   }
   return date;
+}
+
+// =====================================================================
+// Inline Update Info form
+// =====================================================================
+function toggleUpdateInfoForm() {
+  if (updateInfoFormEl) {
+    closeUpdateInfoForm();
+    return;
+  }
+  openUpdateInfoForm();
+}
+
+function openUpdateInfoForm() {
+  updateInfoFormEl = document.createElement('div');
+  updateInfoFormEl.id = 'updateInfoForm';
+  updateInfoFormEl.className = 'update-info-form';
+
+  const textarea = document.createElement('textarea');
+  textarea.id = 'updateInfoInput';
+  textarea.className = 'update-info-textarea';
+  textarea.placeholder = 'Paste JSON here…';
+  textarea.spellcheck = 'false';
+
+  const btnContainer = document.createElement('div');
+  btnContainer.className = 'update-info-buttons';
+
+  const submitBtn = document.createElement('button');
+  submitBtn.className = 'update-info-submit';
+  submitBtn.textContent = 'Apply';
+  submitBtn.addEventListener('click', handleUpdateInfoSubmit);
+
+  const closeBtn = document.createElement('button');
+  closeBtn.className = 'update-info-close';
+  closeBtn.textContent = 'Cancel';
+  closeBtn.addEventListener('click', closeUpdateInfoForm);
+
+  btnContainer.appendChild(submitBtn);
+  btnContainer.appendChild(closeBtn);
+
+  updateInfoFormEl.appendChild(textarea);
+  updateInfoFormEl.appendChild(btnContainer);
+
+  const mainContent = document.getElementById('mainSideContact');
+  mainContent.insertBefore(updateInfoFormEl, mainContent.firstChild);
+
+  textarea.focus();
+}
+
+function closeUpdateInfoForm() {
+  if (updateInfoFormEl) {
+    updateInfoFormEl.remove();
+    updateInfoFormEl = null;
+  }
+}
+
+function handleUpdateInfoSubmit() {
+  const textarea = document.getElementById('updateInfoInput');
+  const text = textarea.value.trim();
+
+  if (!text) {
+    showUpdateInfoMessage('Paste JSON first.', 'error');
+    return;
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    showUpdateInfoMessage('Invalid JSON: ' + err.message, 'error');
+    return;
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    showUpdateInfoMessage('JSON must be an object with list names as keys.', 'error');
+    return;
+  }
+
+  // Unwrap markdown links like update-info.js does
+  let linksFixed = 0;
+  function unwrapMarkdownLinks(value) {
+    if (typeof value === 'string') {
+      const m = value.match(/^\[([^\]]*)\]\(([^)]*)\)$/);
+      if (m) { linksFixed++; return m[2]; }
+      return value;
+    }
+    if (Array.isArray(value)) return value.map(unwrapMarkdownLinks);
+    if (value && typeof value === 'object') {
+      const out = {};
+      for (const k of Object.keys(value)) out[k] = unwrapMarkdownLinks(value[k]);
+      return out;
+    }
+    return value;
+  }
+  parsed = unwrapMarkdownLinks(parsed);
+
+  // Validate and collect known keys
+  const knownKeys = Object.keys(UPDATE_INFO_SCHEMA);
+  const foundKeys = Object.keys(parsed).filter((k) => knownKeys.includes(k) && isValidForKey(k, parsed[k]));
+
+  if (foundKeys.length === 0) {
+    showUpdateInfoMessage('No recognized lists found.', 'error');
+    return;
+  }
+
+  // Apply to storage
+  applyUpdateInfo(parsed, foundKeys);
+}
+
+function isValidForKey(key, value) {
+  return UPDATE_INFO_SCHEMA[key].mode === 'string' ? typeof value === 'string' : Array.isArray(value);
+}
+
+function applyUpdateInfo(parsed, foundKeys) {
+  const pendingData = {};
+  foundKeys.forEach((key) => { pendingData[key] = parsed[key]; });
+
+  Object.keys(pendingData).forEach((key) => {
+    const { storageKey, mode } = UPDATE_INFO_SCHEMA[key];
+    const raw = pendingData[key];
+    let toStore;
+    if (mode === 'nameUrl') {
+      toStore = raw.map(([url, name]) => ({ name, url }));
+    } else if (mode === 'labelText') {
+      toStore = raw.map(([label, text]) => ({ label, text }));
+    } else if (mode === 'string') {
+      localStorage.setItem(storageKey, raw);
+      return;
+    } else {
+      toStore = raw;
+    }
+    localStorage.setItem(storageKey, JSON.stringify(toStore));
+  });
+
+  // Set update timestamp
+  const now = new Date();
+  localStorage.setItem(DATA_UPDATED_KEY, now.toISOString());
+
+  // Show success message with counts
+  const updatedLabels = Object.keys(pendingData).map((key) => UPDATE_INFO_SCHEMA[key].label);
+  const count = updatedLabels.length;
+  const timestamp = formatDateTimeDE(now);
+  const msg = `✓ Updated: ${updatedLabels.join(', ')} (${timestamp})`;
+
+  showUpdateInfoMessage(msg, 'success');
+
+  // Close form and popup after 1.5 seconds
+  setTimeout(() => {
+    closeUpdateInfoForm();
+    setTimeout(() => window.close(), 300);
+  }, 1500);
+}
+
+function showUpdateInfoMessage(text, type) {
+  let messageEl = document.getElementById('updateInfoMessage');
+  if (!messageEl) {
+    messageEl = document.createElement('div');
+    messageEl.id = 'updateInfoMessage';
+    const formEl = document.getElementById('updateInfoForm');
+    if (formEl) formEl.insertAdjacentElement('afterend', messageEl);
+  }
+  messageEl.className = 'update-info-message update-info-' + type;
+  messageEl.textContent = text;
+}
+
+function formatDateTimeDE(d) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }

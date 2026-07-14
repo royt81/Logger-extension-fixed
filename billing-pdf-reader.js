@@ -23,6 +23,7 @@ const I18N = {
     overview: 'Billing Overview',
     files: 'file', filesPlural: 'files', failed: 'failed',
     account: { Customer: 'Customer', Kundennummer: 'Customer Number', Contract: 'Contract', Zählernummer: 'Meter Number', MaLo: 'MaLo', Tarif: 'Tariff' },
+    reportLabel: 'Report', generatedOn: 'Generated on',
     kpi: {
       invoices: 'Invoices',
       totalConsumption: 'Total Consumption',
@@ -57,6 +58,7 @@ const I18N = {
     overview: 'Abrechnungsübersicht',
     files: 'Datei', filesPlural: 'Dateien', failed: 'fehlgeschlagen',
     account: { Customer: 'Kunde', Kundennummer: 'Kundennummer', Contract: 'Vertrag', Zählernummer: 'Zählernummer', MaLo: 'MaLo', Tarif: 'Tarif' },
+    reportLabel: 'Bericht', generatedOn: 'Erstellt am',
     kpi: {
       invoices: 'Rechnungen',
       totalConsumption: 'Gesamtverbrauch',
@@ -522,18 +524,21 @@ function downloadMonthlyPdf() {
     ? filtered[0].monthLabel
     : filtered[0].monthLabel + ' – ' + filtered[filtered.length - 1].monthLabel;
 
-  // Customer / contract details shown under the title. The source PDFs
-  // don't include a customer mailing address, so only fields actually
-  // present in the invoice are shown here.
-  const detailLines = [];
+  // Customer / contract details shown in a structured info panel under the
+  // title (as label/value pairs, not one joined line) so every field -
+  // including longer ones like MaLo - gets its own slot instead of being
+  // squeezed onto a single line and cut off at the page edge.
+  const detailItems = [];
   if (ref) {
-    if (ref.name) detailLines.push(ref.name);
-    if (ref.kundennummer) detailLines.push(tr.account.Kundennummer + ': ' + ref.kundennummer);
-    if (ref.vertrag) detailLines.push(tr.account.Contract + ': ' + ref.vertrag);
-    if (ref.zaehler) detailLines.push(tr.account.Zählernummer + ': ' + ref.zaehler);
-    if (ref.malo) detailLines.push(tr.account.MaLo + ': ' + ref.malo);
+    if (ref.name) detailItems.push({ label: tr.account.Customer, value: ref.name });
+    if (ref.kundennummer) detailItems.push({ label: tr.account.Kundennummer, value: ref.kundennummer });
+    if (ref.vertrag) detailItems.push({ label: tr.account.Contract, value: ref.vertrag });
+    if (ref.zaehler) detailItems.push({ label: tr.account.Zählernummer, value: ref.zaehler });
+    if (ref.malo) detailItems.push({ label: tr.account.MaLo, value: ref.malo });
   }
-  const detailLine = detailLines.join('   ·   ');
+
+  const now = new Date();
+  const generatedDate = String(now.getDate()).padStart(2, '0') + '.' + String(now.getMonth() + 1).padStart(2, '0') + '.' + now.getFullYear();
 
   const titleText = tr.monthly.title + ' — ' + rangeLabel;
   const nameForFile = (ref && ref.name ? ref.name.replace(/[^\w\-]+/g, '_') + '_' : '') + rangeLabel.replace(/[^\w\-]+/g, '_');
@@ -543,7 +548,9 @@ function downloadMonthlyPdf() {
   // PDF file via jsPDF without needing to re-derive anything from the DOM.
   const reportData = {
     title: titleText,
-    detailLine: detailLine,
+    eyebrow: tr.reportLabel,
+    generatedLabel: tr.generatedOn + ' ' + generatedDate,
+    detailItems: detailItems,
     filename: 'Billing_' + nameForFile,
     downloadPdfLabel: tr.monthly.downloadPdf,
     kpis: [

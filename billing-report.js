@@ -7,6 +7,16 @@
 (function () {
   const STORAGE_KEY = 'billingReportData';
 
+  // Palette shared between the on-page render (CSS, in billing-report.html)
+  // and the jsPDF build below, kept in one place so the two stay in sync.
+  const COLOR = {
+    ink: [30, 41, 59],
+    muted: [100, 116, 139],
+    accent: [14, 116, 144],
+    border: [226, 232, 240],
+    bgSoft: [248, 250, 252],
+  };
+
   function el(tag, props) {
     const e = document.createElement(tag);
     if (props) Object.assign(e, props);
@@ -15,11 +25,24 @@
 
   function renderPage(data) {
     document.title = data.filename || 'Billing Report';
+    document.getElementById('reportEyebrow').textContent = data.eyebrow || 'Report';
     document.getElementById('reportTitle').textContent = data.title || '';
-    document.getElementById('reportDetail').textContent = data.detailLine || '';
+    document.getElementById('reportGenerated').textContent = data.generatedLabel || '';
 
     const printBtn = document.getElementById('printBtn');
     if (data.downloadPdfLabel) printBtn.textContent = data.downloadPdfLabel;
+
+    // Info panel: each contract/customer field gets its own labeled slot in
+    // a grid, instead of being crammed into a single dot-separated line that
+    // could run past the edge of the page.
+    const infoEl = document.getElementById('reportInfo');
+    infoEl.innerHTML = '';
+    (data.detailItems || []).forEach((item) => {
+      const wrap = el('div', { className: 'info-item' });
+      wrap.appendChild(el('div', { className: 'label', textContent: item.label }));
+      wrap.appendChild(el('div', { className: 'value', textContent: item.value }));
+      infoEl.appendChild(wrap);
+    });
 
     const kpisEl = document.getElementById('reportKpis');
     kpisEl.innerHTML = '';
@@ -64,30 +87,98 @@
     }
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF();
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const marginX = 14;
+    const rightX = pageWidth - marginX;
+    const tableMargin = { left: marginX, right: marginX };
 
-    doc.setFontSize(15);
-    doc.setTextColor(20, 60, 46);
-    doc.text(data.title, 14, 18);
-
-    doc.setFontSize(9.5);
-    doc.setTextColor(90, 90, 90);
-    doc.text(data.detailLine, 14, 26);
-
-    let y = 36;
+    // Eyebrow label ("REPORT")
     doc.setFontSize(8.5);
-    doc.setTextColor(20, 60, 46);
-    const kpiText = data.kpis.map((k) => k.label + ': ' + k.value).join('    ');
-    doc.text(kpiText, 14, y, { maxWidth: 182 });
-    y += 10;
+    doc.setFont(undefined, 'bold');
+    doc.setTextColor.apply(doc, COLOR.accent);
+    doc.text((data.eyebrow || 'Report').toUpperCase(), marginX, 15);
 
+    // Generated-on date, right-aligned on the same line as the eyebrow
+    if (data.generatedLabel) {
+      doc.setFontSize(8.5);
+      doc.setFont(undefined, 'normal');
+      doc.setTextColor.apply(doc, COLOR.muted);
+      doc.text(data.generatedLabel, rightX, 15, { align: 'right' });
+    }
+
+    // Title
+    doc.setFontSize(16);
+    doc.setFont(undefined, 'bold');
+    doc.setTextColor.apply(doc, COLOR.ink);
+    doc.text(data.title, marginX, 24);
+
+    // Rule under the header block
+    doc.setDrawColor.apply(doc, COLOR.ink);
+    doc.setLineWidth(0.6);
+    doc.line(marginX, 29, rightX, 29);
+
+    let y = 29;
+
+    // Info panel — each contract/customer field is its own table row (two
+    // label/value pairs per row), so long values like MaLo wrap within the
+    // page instead of running off a single unbroken line.
+    if (data.detailItems && data.detailItems.length) {
+      const items = data.detailItems;
+      const infoRows = [];
+      for (let i = 0; i < items.length; i += 2) {
+        const a = items[i];
+        const b = items[i + 1];
+        infoRows.push([a.label, a.value, b ? b.label : '', b ? b.value : '']);
+      }
+      doc.autoTable({
+        startY: y + 6,
+        body: infoRows,
+        theme: 'plain',
+        margin: tableMargin,
+        styles: { fontSize: 9, cellPadding: { top: 2, bottom: 2, left: 0, right: 4 } },
+        columnStyles: {
+          0: { fontStyle: 'bold', textColor: COLOR.muted, cellWidth: 34 },
+          1: { textColor: COLOR.ink, cellWidth: 58 },
+          2: { fontStyle: 'bold', textColor: COLOR.muted, cellWidth: 34 },
+          3: { textColor: COLOR.ink },
+        },
+      });
+      y = doc.lastAutoTable.finalY + 8;
+    } else {
+      y += 8;
+    }
+
+    // KPI strip, rendered as a bordered table (label row + value row) so it
+    // always fits the page width with automatic column sizing/wrapping.
     doc.autoTable({
       startY: y,
+      body: [data.kpis.map((k) => k.label.toUpperCase()), data.kpis.map((k) => k.value)],
+      theme: 'grid',
+      margin: tableMargin,
+      styles: { fontSize: 7.5, cellPadding: 4, halign: 'left', lineColor: COLOR.border, lineWidth: 0.3 },
+      didParseCell: (hookData) => {
+        if (hookData.row.index === 0) {
+          hookData.cell.styles.textColor = COLOR.muted;
+          hookData.cell.styles.fontSize = 6.8;
+        } else {
+          hookData.cell.styles.textColor = COLOR.ink;
+          hookData.cell.styles.fontStyle = 'bold';
+          hookData.cell.styles.fontSize = 9.5;
+        }
+      },
+    });
+    y = doc.lastAutoTable.finalY + 8;
+
+    // Main data table
+    doc.autoTable({
+      startY: y,
+      margin: tableMargin,
       head: [data.tableHead],
       body: data.tableRows,
       foot: [data.tableFoot],
       styles: { fontSize: 9, cellPadding: 3 },
-      headStyles: { fillColor: [0, 133, 90], textColor: 255 },
-      footStyles: { fillColor: [234, 251, 243], textColor: [0, 133, 90], fontStyle: 'bold' },
+      headStyles: { fillColor: COLOR.ink, textColor: 255 },
+      footStyles: { fillColor: COLOR.bgSoft, textColor: COLOR.ink, fontStyle: 'bold' },
       columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } },
       // columnStyles' halign is not honored for the "foot" section in this
       // jsPDF-AutoTable build, so the TOTAL row silently falls back to
