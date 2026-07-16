@@ -26,8 +26,9 @@ const CODE_EXTS = new Set(['.js', '.html', '.css']);
 
 // Domains that are always fine to see referenced in comments/XML namespaces/
 // license headers -- these produce huge amounts of noise in minified vendor
-// libraries and are not executable-code loads. Verified by hand against
-// jspdf.umd.min.js, pdf.min.js, pdf.worker.min.js, xlsx.full.min.js.
+// libraries and are not executable-code loads. (Originally verified against
+// the vendored jspdf/pdf.js/xlsx builds, which have since moved out to the
+// standalone tool repos; kept in case vendor libraries return.)
 const NAMESPACE_NOISE = [
   /w3\.org/i,
   /schemas\.openxmlformats\.org/i,
@@ -51,7 +52,6 @@ const NAMESPACE_NOISE = [
 // Keep this list current by hand -- do NOT widen the regexes above for
 // project domains, or a genuinely new remote-code reference could hide here.
 const PROJECT_ALLOWLIST = [
-  'https://rabot.enneo.ai/ticket/',
   'https://www.iban-rechner.de/iban_validieren.html',
   'https://example.com',
   'https://...',

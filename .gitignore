@@ -1,7 +1,5 @@
-# Build artifacts (the standalone reporter is generated from
-# csv-balance-reporter.html + xlsx.full.min.js — don't track it)
+# Build artifacts
 *.zip
-csv-balance-reporter-standalone.html
 
 # OS / editor
 .DS_Store

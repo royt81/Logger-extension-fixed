@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Logger Helper",
-  "version": "1.4.6",
+  "version": "1.5.0",
   "description": "Internal logger, copy-paste templates, date utilities, and shortcuts for customer service.",
   "action": {
     "default_popup": "popup.html",

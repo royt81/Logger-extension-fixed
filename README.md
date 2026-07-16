@@ -8,9 +8,8 @@ A Manifest V3 browser extension popup for the Rabot Charge customer service team
 - **Date shortcuts** — six-weeks-ago, +3 / +5 work days from today; click to copy.
 - **Work-day calculator** — bidirectional. Fill any two of *Start*, *+ work days*, *= End* and the third is calculated, respecting weekends and federal German public holidays (incl. movable Easter-based ones).
 - **MP Calculator** — back-solves annual consumption from monthly prepayment (brutto), base price (netto) and work price (netto cents/kWh).
-- **Sidebars** — Whitelabel partners, Handbook tools (incl. the Balance CSV Reporter), Formulas / forms, and a Copy/Paste menu.
-- **Balance CSV Reporter** — opens in a new tab. Drag-and-drop a Billogram balance CSV, view the contract debt summary and full transaction list, export to Excel.
-- **Ticket Links** — opens in a new tab from the Tools sidebar. Paste a list of ticket numbers and export an Excel table where each cell is a clickable link to the ticket.
+- **Sidebars** — Whitelabel partners, Handbook tools, Formulas / forms, and a Copy/Paste menu.
+- **Tools sidebar** — in-app tools (ABC, MP Calculator, IBAN Validator, Compare text, Update Info) plus user-added custom tools: any name + URL, added via the sidebar's edit mode or pushed via Update Info (`customTools` key). Company-specific tools (Balance CSV Reporter, Billing PDF Reader, Ticket Links) live in their own repos and are hosted on GitHub Pages; add their URLs as custom tools.
 
 ## Install (load unpacked)
 
@@ -30,9 +29,7 @@ The first time you open it, type your initials and press Enter. They are stored 
 | `index.js` | Popup wiring: sections, calculator, sidebars, work-day math. |
 | `index.css` | All popup styles. Design tokens at the top. |
 | `a-lists.js` | Static data: log entries and link lists. **Edit this file to add or change items.** |
-| `csv-balance-reporter.html` / `.js` | The CSV reporter, opened from the Handbook sidebar. |
-| `ticket-links.html` / `.js` | Ticket Links tool: paste ticket numbers, export an Excel table of clickable ticket links. Opened from the Tools sidebar. |
-| `xlsx.full.min.js` | SheetJS Community, used by the CSV reporter and Ticket Links for Excel export. |
+| `update-info.html` / `.js` | Update Info page: import shared JSON (file or paste) to refresh the data lists, including `customTools`. |
 | `favicon/` | Icons. |
 
 ## Adding or changing entries
@@ -53,6 +50,6 @@ After editing, click the reload icon for the extension on `chrome://extensions`.
 - Date format throughout is German: `DD.MM.YYYY`.
 - Holidays cover federally observed German public holidays only; state-specific ones (Reformationstag, Allerheiligen, Heilige Drei Könige, etc.) are not included.
 
-## Building the standalone CSV reporter
+## External tools
 
-The reporter can be served as a single self-contained `.html` file (with SheetJS inlined) for distribution outside the extension. That artifact is generated, not tracked — see `.gitignore`. Rebuild by inlining `xlsx.full.min.js` into `csv-balance-reporter.html` and saving the result as `csv-balance-reporter-standalone.html`.
+The company-specific tools formerly bundled here now live in their own repos, hosted via GitHub Pages: [Balance-CSV](https://github.com/royt81/Balance-CSV), [Billing-PDF-Reader](https://github.com/royt81/Billing-PDF-Reader), and [Ticket-Links](https://github.com/royt81/Ticket-Links). Add their Pages URLs to the Tools sidebar (edit mode → *+ Add tool*) or distribute them via Update Info's `customTools` list.

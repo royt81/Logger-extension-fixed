@@ -26,7 +26,7 @@ const SCHEMA = {
   formulasLinks:    { label: 'Formulas / forms',     storageKey: 'logger_formulas',        mode: 'nameUrl' },
   phoneticAlphabet: { label: 'Phonetic alphabet',    storageKey: 'logger_phonetic',        mode: 'raw' },
   copyPasteMenu:    { label: 'Copy/Paste menu',      storageKey: 'logger_quick_copy',      mode: 'labelText' },
-  ticketBaseUrl:    { label: 'Ticket base URL',      storageKey: 'logger_ticket_base_url', mode: 'string' },
+  customTools:      { label: 'Custom tools',         storageKey: 'logger_tools_custom',    mode: 'nameUrl' },
 };
 
 const DATA_UPDATED_KEY = 'logger_data_updated_at';

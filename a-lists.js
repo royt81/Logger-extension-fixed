@@ -44,8 +44,11 @@ const whitelabelLinks = [
 //   url starts with "http"  → open in a new tab
 //   relative path           → opened as an extension page in a new tab
 //
-// In-app tools (MP Calculator, Balance CSV, IBAN Calculator, Compare text,
-// ABC) live in the Tools sidebar — see index.js → toggleToolsSidebar().
+// In-app tools (MP Calculator, IBAN Validator, Compare text, ABC, Update
+// Info) live in the Tools sidebar — see index.js → toggleToolsSidebar().
+// External tools (Balance CSV, Billing PDF Reader, Ticket Links) are hosted
+// on GitHub Pages and added as custom tools (Tools sidebar edit mode or the
+// customTools key in Update Info).
 // =====================================================================
 const handbookLinks = [
 ];
