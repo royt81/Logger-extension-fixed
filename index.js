@@ -55,6 +55,23 @@ const UPDATE_INFO_SCHEMA = {
   customTools:      { label: 'Custom tools',         storageKey: 'logger_tools_custom',    mode: 'nameUrl' },
 };
 
+// Built-in seed lists from a-lists.js, keyed like UPDATE_INFO_SCHEMA and in
+// the same {name,url} / {label,text} shape the storage keys use. merge-custom.js
+// needs these to tell a real user addition apart from a factory entry the
+// shared JSON has since dropped.
+function updateDefaultsFor(key) {
+  const asNameUrl   = (list) => (Array.isArray(list) ? list : []).map(([url, name]) => ({ name, url }));
+  const asLabelText = (list) => (Array.isArray(list) ? list : []).map(([label, text]) => ({ label, text }));
+  switch (key) {
+    case 'linkList':        return asNameUrl(linkList);
+    case 'whitelabelLinks': return asNameUrl(whitelabelLinks);
+    case 'handbookLinks':   return asNameUrl(handbookLinks);
+    case 'formulasLinks':   return asNameUrl(formulasLinks);
+    case 'copyPasteMenu':   return asLabelText(copyPasteMenu);
+    default:                return [];  // customTools has no a-lists.js seed
+  }
+}
+
 // Inline update info UI state
 let updateInfoFormEl = null;
 
@@ -532,7 +549,8 @@ function openLinkForm() {
     if (!url)  { urlInput.focus();  return; }
     if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
     const links = getLinks();
-    links.push({ name, url });
+    // custom: true survives Update Info — see mergeWithCustom().
+    links.push({ name, url, custom: true });
     saveLinks(links);
     closeLinkForm();
     buildShortcutLinks();
@@ -1113,7 +1131,9 @@ function renderManagedLinkSidebar(sidebarEl, getItems, saveItems, urlHandler) {
       if (!url)  { urlInput.focus();  return; }
       if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
       const current = getItems();
-      current.push({ name, url });
+      // custom: true marks this as the user's own entry, so applying an
+      // Update Info JSON re-appends it instead of wiping it out.
+      current.push({ name, url, custom: true });
       saveItems(current);
       renderManagedLinkSidebar(sidebarEl, getItems, saveItems, urlHandler);
     });
@@ -1282,7 +1302,8 @@ function renderToolsSidebar(container, editMode = false) {
       if (!name || !url) return;
       let cu;
       try { cu = JSON.parse(localStorage.getItem(TOOLS_CUSTOM_KEY) || '[]'); } catch { cu = []; }
-      cu.push({ name, url });
+      // custom: true survives Update Info — see mergeWithCustom().
+      cu.push({ name, url, custom: true });
       localStorage.setItem(TOOLS_CUSTOM_KEY, JSON.stringify(cu));
       renderToolsSidebar(container, true);
     });
@@ -1458,7 +1479,10 @@ function renderNotesSidebar() {
         const newText  = textInput.value.trim();
         if (!newLabel) { labelInput.focus(); return; }
         const current = getQuickCopy();
-        current[idx] = { label: newLabel, text: newText };
+        // Keep the custom flag if this was the user's own entry — editing it
+        // shouldn't demote it to a shared item that updates can overwrite.
+        const wasCustom = !!(current[idx] && current[idx].custom);
+        current[idx] = { label: newLabel, text: newText, ...(wasCustom ? { custom: true } : {}) };
         saveQuickCopy(current);
         renderNotesSidebar();
       });
@@ -1531,7 +1555,9 @@ function renderNotesSidebar() {
       if (!label) { labelInput.focus(); return; }
       if (!text)  { textInput.focus();  return; }
       const current = getQuickCopy();
-      current.push({ label, text });
+      // custom: true — see renderManagedLinkSidebar(); protects the entry
+      // from being erased by the next Update Info JSON.
+      current.push({ label, text, custom: true });
       saveQuickCopy(current);
       renderNotesSidebar();
     });
@@ -1988,6 +2014,9 @@ function applyUpdateInfo(parsed, foundKeys) {
   const pendingData = {};
   foundKeys.forEach((key) => { pendingData[key] = parsed[key]; });
 
+  // Counts the user's own entries carried over, for the confirmation message.
+  let keptCustom = 0;
+
   Object.keys(pendingData).forEach((key) => {
     const { storageKey, mode } = UPDATE_INFO_SCHEMA[key];
     const raw = pendingData[key];
@@ -2000,8 +2029,18 @@ function applyUpdateInfo(parsed, foundKeys) {
       localStorage.setItem(storageKey, raw);
       return;
     } else {
+      // Raw tuple lists (log entries, phonetic alphabet) have no add-form,
+      // so there's nothing user-created to preserve.
       toStore = raw;
     }
+
+    // Re-append the user's own entries instead of replacing the whole list.
+    if (mode === 'nameUrl' || mode === 'labelText') {
+      const merged = LoggerMerge.mergeWithCustom(storageKey, toStore, mode, updateDefaultsFor(key));
+      toStore = merged.items;
+      keptCustom += merged.kept;
+    }
+
     localStorage.setItem(storageKey, JSON.stringify(toStore));
   });
 
@@ -2013,7 +2052,10 @@ function applyUpdateInfo(parsed, foundKeys) {
   const updatedLabels = Object.keys(pendingData).map((key) => UPDATE_INFO_SCHEMA[key].label);
   const count = updatedLabels.length;
   const timestamp = formatDateTimeDE(now);
-  const msg = `✓ Updated: ${updatedLabels.join(', ')} (${timestamp})`;
+  const keptNote = keptCustom > 0
+    ? ` — kept ${keptCustom} of your own entr${keptCustom === 1 ? 'y' : 'ies'}`
+    : '';
+  const msg = `✓ Updated: ${updatedLabels.join(', ')}${keptNote} (${timestamp})`;
 
   showUpdateInfoMessage(msg, 'success');
 

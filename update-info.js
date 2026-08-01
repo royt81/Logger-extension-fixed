@@ -31,6 +31,23 @@ const SCHEMA = {
 
 const DATA_UPDATED_KEY = 'logger_data_updated_at';
 
+// Built-in seed lists from a-lists.js, keyed the same way as SCHEMA. Used by
+// merge-custom.js to tell a genuine user addition apart from a factory entry
+// the shared JSON has since dropped. Guarded with typeof so this page still
+// works if a-lists.js ever fails to load.
+function defaultsFor(key) {
+  const asNameUrl   = (list) => (Array.isArray(list) ? list : []).map(([url, name]) => ({ name, url }));
+  const asLabelText = (list) => (Array.isArray(list) ? list : []).map(([label, text]) => ({ label, text }));
+  switch (key) {
+    case 'linkList':        return typeof linkList        === 'undefined' ? [] : asNameUrl(linkList);
+    case 'whitelabelLinks': return typeof whitelabelLinks === 'undefined' ? [] : asNameUrl(whitelabelLinks);
+    case 'handbookLinks':   return typeof handbookLinks   === 'undefined' ? [] : asNameUrl(handbookLinks);
+    case 'formulasLinks':   return typeof formulasLinks   === 'undefined' ? [] : asNameUrl(formulasLinks);
+    case 'copyPasteMenu':   return typeof copyPasteMenu   === 'undefined' ? [] : asLabelText(copyPasteMenu);
+    default:                return [];  // customTools has no a-lists.js seed
+  }
+}
+
 const pickFileBtn     = document.getElementById('pickFileBtn');
 const fileInput       = document.getElementById('fileInput');
 const fileBadge       = document.getElementById('fileBadge');
@@ -223,6 +240,10 @@ function renderPreview(parsed) {
 function applyUpdate() {
   if (!pendingData) return;
 
+  // Tracks how many of the user's own entries were carried over, so the
+  // confirmation can reassure them nothing of theirs was lost.
+  let keptCustom = 0;
+
   Object.keys(pendingData).forEach((key) => {
     const { storageKey, mode } = SCHEMA[key];
     const raw = pendingData[key];
@@ -235,8 +256,19 @@ function applyUpdate() {
       localStorage.setItem(storageKey, raw);
       return;
     } else {
+      // Raw tuple lists (log entries, phonetic alphabet) have no add-form in
+      // the popup, so there's nothing user-created to preserve.
       toStore = raw;
     }
+
+    // Re-append anything the user added themselves instead of replacing the
+    // whole list — see merge-custom.js.
+    if (mode === 'nameUrl' || mode === 'labelText') {
+      const merged = LoggerMerge.mergeWithCustom(storageKey, toStore, mode, defaultsFor(key));
+      toStore = merged.items;
+      keptCustom += merged.kept;
+    }
+
     localStorage.setItem(storageKey, JSON.stringify(toStore));
   });
 
@@ -257,7 +289,11 @@ function applyUpdate() {
       <div class="icon">✓</div>
       <div>
         <div class="title">Update applied — ${count} list${count === 1 ? '' : 's'} saved</div>
-        <div class="detail">${escapeHtml(updatedLabels.join(', '))}<br>Close this tab and reopen the Logger popup to see the changes.</div>
+        <div class="detail">${escapeHtml(updatedLabels.join(', '))}${
+          keptCustom > 0
+            ? `<br>Kept ${keptCustom} of your own entr${keptCustom === 1 ? 'y' : 'ies'}.`
+            : ''
+        }<br>Close this tab and reopen the Logger popup to see the changes.</div>
       </div>
     </div>`;
   applyMessage.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
