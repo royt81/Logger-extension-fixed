@@ -24,6 +24,11 @@ let notesSidebar = null;
 let phoneticSidebar = null;
 let toolsSidebar = null;
 
+// Formulas sidebar view state. null = top level; otherwise the name of the
+// sub-menu currently open. Reset every time the sidebar is opened.
+let formulasOpenGroup = null;
+let formulasFilter = '';
+
 // Note add-form element (lives in main content, below #oldDate).
 let noteFormEl = null;
 
@@ -60,7 +65,7 @@ const UPDATE_INFO_SCHEMA = {
 // needs these to tell a real user addition apart from a factory entry the
 // shared JSON has since dropped.
 function updateDefaultsFor(key) {
-  const asNameUrl   = (list) => (Array.isArray(list) ? list : []).map(([url, name]) => ({ name, url }));
+  const asNameUrl   = (list) => (Array.isArray(list) ? list : []).map(([url, name, group]) => ({ name, url, group: group || '' }));
   const asLabelText = (list) => (Array.isArray(list) ? list : []).map(([label, text]) => ({ label, text }));
   switch (key) {
     case 'linkList':        return asNameUrl(linkList);
@@ -1030,9 +1035,11 @@ function getHandbookLinks() {
 }
 function saveHandbookLinks(items) { localStorage.setItem(HANDBOOK_KEY, JSON.stringify(items)); }
 
+// Formulas entries carry an optional `group` — the sub-menu they live in.
+// Empty or missing means "no folder", i.e. shown at the top level.
 function getFormulasLinks() {
   return loadOrSeed(FORMULAS_KEY, () =>
-    formulasLinks.map(([url, name]) => ({ name, url })));
+    formulasLinks.map(([url, name, group]) => ({ name, url, group: group || '' })));
 }
 function saveFormulasLinks(items) { localStorage.setItem(FORMULAS_KEY, JSON.stringify(items)); }
 
@@ -1154,6 +1161,347 @@ function renderManagedLinkSidebar(sidebarEl, getItems, saveItems, urlHandler) {
   sidebarEl.appendChild(addBtn);
 }
 
+// ── Formulas sidebar (sub-menus) ──────────────────────────────────────
+// Unlike the other link sidebars, this one drills down one level: an entry
+// may carry a `group`, and each distinct group becomes a folder you click
+// into. Entries without a group stay at the top level, listed below the
+// folders — so a setup with no categories at all still behaves exactly like
+// the old flat list, and nothing has to be migrated.
+//
+// Only one level of nesting is supported on purpose: the panel is 210px wide
+// inside a ~380px popup, and deeper trees get unusable fast.
+
+function formulaGroupOf(item) {
+  return String((item && item.group) || '').trim();
+}
+
+function sameGroup(a, b) {
+  return String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+}
+
+// Distinct group names, in the order they first appear in the stored list —
+// so reordering entries in the Settings Tool also reorders the folders.
+// Compared case-insensitively so "Invoice" and "invoice" don't split in two,
+// but the first spelling seen is the one displayed.
+function formulaGroupNames(items) {
+  const seen = [];
+  items.forEach((item) => {
+    const g = formulaGroupOf(item);
+    if (g && !seen.some((s) => sameGroup(s, g))) seen.push(g);
+  });
+  return seen;
+}
+
+function renderFormulasSidebar(sidebarEl) {
+  sidebarEl.innerHTML = '';
+
+  const all    = getFormulasLinks();
+  const groups = formulaGroupNames(all);
+  const filter = formulasFilter.trim().toLowerCase();
+
+  // The open folder can vanish under us — e.g. its last entry was deleted, or
+  // an update removed it. Fall back to the top level instead of a blank panel.
+  if (formulasOpenGroup && !groups.some((g) => sameGroup(g, formulasOpenGroup))) {
+    formulasOpenGroup = null;
+  }
+
+  // Entries paired with their index in the stored array, since edit and
+  // delete need to write back to the right slot in the full list.
+  const indexed = all.map((item, idx) => ({ item, idx }));
+
+  // ── Back bar, when inside a folder ──
+  if (formulasOpenGroup && !filter) {
+    const back = document.createElement('button');
+    back.className = 'formulas-back';
+    back.innerHTML = '<span class="formulas-back-chevron">‹</span>';
+    back.appendChild(document.createTextNode(formulasOpenGroup));
+    back.title = 'Back to all categories';
+    back.addEventListener('click', (e) => {
+      e.stopPropagation();
+      formulasOpenGroup = null;
+      renderFormulasSidebar(sidebarEl);
+    });
+    sidebarEl.appendChild(back);
+  }
+
+  // ── Filter box ──
+  // Hidden for short lists, where scanning is faster than typing.
+  if (all.length > 5 || filter) {
+    const searchWrap = document.createElement('div');
+    searchWrap.className = 'formulas-search';
+
+    const searchInput = document.createElement('input');
+    searchInput.type = 'text';
+    searchInput.className = 'formulas-search-input';
+    searchInput.placeholder = 'Search all forms...';
+    searchInput.value = formulasFilter;
+    searchInput.addEventListener('click', (e) => e.stopPropagation());
+    searchInput.addEventListener('input', () => {
+      const caret = searchInput.selectionStart;
+      formulasFilter = searchInput.value;
+      renderFormulasSidebar(sidebarEl);
+      // Re-rendering replaces the input, so put the cursor back where it was.
+      const fresh = sidebarEl.querySelector('.formulas-search-input');
+      if (fresh) {
+        fresh.focus();
+        try { fresh.setSelectionRange(caret, caret); } catch (_) {}
+      }
+    });
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && formulasFilter) {
+        e.stopPropagation();
+        formulasFilter = '';
+        renderFormulasSidebar(sidebarEl);
+        const fresh = sidebarEl.querySelector('.formulas-search-input');
+        if (fresh) fresh.focus();
+      }
+    });
+
+    searchWrap.appendChild(searchInput);
+    sidebarEl.appendChild(searchWrap);
+  }
+
+  // ── Body ──
+  if (filter) {
+    // Searching looks through every folder at once — the whole point is not
+    // having to remember which one a form is filed under.
+    const hits = indexed.filter(({ item }) =>
+      String(item.name || '').toLowerCase().includes(filter) ||
+      String(item.url  || '').toLowerCase().includes(filter) ||
+      formulaGroupOf(item).toLowerCase().includes(filter));
+
+    if (hits.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'notes-empty';
+      empty.innerText = 'No forms match.';
+      sidebarEl.appendChild(empty);
+    } else {
+      hits.forEach(({ item, idx }) => appendFormulaRow(sidebarEl, item, idx, true));
+    }
+    return;  // no add button while filtering — the form would be confusing here
+  }
+
+  if (formulasOpenGroup) {
+    indexed
+      .filter(({ item }) => sameGroup(formulaGroupOf(item), formulasOpenGroup))
+      .forEach(({ item, idx }) => appendFormulaRow(sidebarEl, item, idx, false));
+  } else {
+    // Folders first, then the loose entries — same convention as a file list.
+    groups.forEach((groupName) => {
+      const count = all.filter((item) => sameGroup(formulaGroupOf(item), groupName)).length;
+
+      const row = document.createElement('div');
+      row.className = 'formulas-group-row';
+      row.addEventListener('click', (e) => {
+        e.stopPropagation();
+        formulasOpenGroup = groupName;
+        renderFormulasSidebar(sidebarEl);
+      });
+
+      const name = document.createElement('span');
+      name.className = 'formulas-group-name';
+      name.innerText = groupName;
+
+      const badge = document.createElement('span');
+      badge.className = 'formulas-group-count';
+      badge.innerText = String(count);
+
+      const chevron = document.createElement('span');
+      chevron.className = 'formulas-group-chevron';
+      chevron.innerText = '›';
+
+      row.appendChild(name);
+      row.appendChild(badge);
+      row.appendChild(chevron);
+      sidebarEl.appendChild(row);
+    });
+
+    const loose = indexed.filter(({ item }) => !formulaGroupOf(item));
+    if (groups.length && loose.length) {
+      const divider = document.createElement('div');
+      divider.className = 'notes-divider';
+      sidebarEl.appendChild(divider);
+    }
+    loose.forEach(({ item, idx }) => appendFormulaRow(sidebarEl, item, idx, false));
+
+    if (!all.length) {
+      const empty = document.createElement('div');
+      empty.className = 'notes-empty';
+      empty.innerText = 'No forms yet.';
+      sidebarEl.appendChild(empty);
+    }
+  }
+
+  // ── Add button ──
+  const addBtn = document.createElement('button');
+  addBtn.className = 'notes-add-btn';
+  addBtn.title = formulasOpenGroup ? `Add form to ${formulasOpenGroup}` : 'Add form';
+  addBtn.innerText = '+';
+  addBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openFormulaForm(sidebarEl, addBtn, null);
+  });
+  sidebarEl.appendChild(addBtn);
+}
+
+// One entry row. `showGroupTag` labels the row with its folder, which only
+// makes sense in search results where rows come from all over.
+function appendFormulaRow(sidebarEl, item, idx, showGroupTag) {
+  const row = document.createElement('div');
+  row.className = 'notes-item';
+
+  const label = document.createElement('span');
+  label.className = 'notes-item-title';
+  label.innerText = item.name;
+  label.title = item.url;
+  label.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openLink(item.url);
+  });
+  row.appendChild(label);
+
+  if (showGroupTag && formulaGroupOf(item)) {
+    const tag = document.createElement('span');
+    tag.className = 'formulas-group-tag';
+    tag.innerText = formulaGroupOf(item);
+    row.appendChild(tag);
+  }
+
+  const editBtn = document.createElement('button');
+  editBtn.className = 'notes-edit-btn';
+  editBtn.title = 'Edit';
+  editBtn.innerText = '✎';
+  editBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openFormulaForm(sidebarEl, row, idx);
+  });
+  row.appendChild(editBtn);
+
+  const delBtn = document.createElement('button');
+  delBtn.className = 'notes-delete-btn';
+  delBtn.title = 'Remove';
+  delBtn.innerText = '×';
+  delBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const current = getFormulasLinks();
+    current.splice(idx, 1);
+    saveFormulasLinks(current);
+    renderFormulasSidebar(sidebarEl);
+  });
+  row.appendChild(delBtn);
+
+  sidebarEl.appendChild(row);
+}
+
+// Add/edit form. `editIndex` is the entry's position in the stored list, or
+// null to add a new one.
+function openFormulaForm(sidebarEl, anchorEl, editIndex) {
+  const key = editIndex === null ? '' : String(editIndex);
+  const existing = sidebarEl.querySelector('.formulas-form');
+  const sameTrigger = existing && existing.dataset.editIndex === key;
+  if (existing) existing.remove();
+  // Clicking the same "+" or ✎ a second time closes the form again.
+  if (sameTrigger) return;
+
+  const all = getFormulasLinks();
+  const item = editIndex !== null ? all[editIndex] : null;
+  if (editIndex !== null && !item) return;
+
+  const form = document.createElement('div');
+  form.className = 'quick-copy-form formulas-form';
+  form.dataset.editIndex = key;
+  form.addEventListener('click', (e) => e.stopPropagation());
+
+  const nameInput = document.createElement('input');
+  nameInput.type = 'text';
+  nameInput.className = 'note-form-input';
+  nameInput.placeholder = 'Label...';
+  nameInput.value = item ? item.name || '' : '';
+
+  const urlInput = document.createElement('input');
+  urlInput.type = 'text';
+  urlInput.className = 'note-form-input';
+  urlInput.placeholder = 'https://...';
+  urlInput.value = item ? item.url || '' : '';
+
+  const groupInput = document.createElement('input');
+  groupInput.type = 'text';
+  groupInput.className = 'note-form-input';
+  groupInput.placeholder = 'Category (optional)...';
+  // Adding from inside a folder pre-fills that folder — the common case.
+  groupInput.value = item ? formulaGroupOf(item) : (formulasOpenGroup || '');
+
+  // Suggest the categories that already exist, so they don't get re-typed
+  // slightly differently and split into two folders.
+  const listId = 'formulaGroupOptions';
+  const oldList = document.getElementById(listId);
+  if (oldList) oldList.remove();
+  const datalist = document.createElement('datalist');
+  datalist.id = listId;
+  formulaGroupNames(all).forEach((g) => {
+    const opt = document.createElement('option');
+    opt.value = g;
+    datalist.appendChild(opt);
+  });
+  groupInput.setAttribute('list', listId);
+  form.appendChild(datalist);
+
+  const btnRow = document.createElement('div');
+  btnRow.className = 'note-form-btns';
+
+  const saveBtn = document.createElement('button');
+  saveBtn.className = 'note-form-save';
+  saveBtn.innerText = 'Save';
+  saveBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const name = nameInput.value.trim();
+    let url = urlInput.value.trim();
+    let group = groupInput.value.trim();
+    if (!name) { nameInput.focus(); return; }
+    if (!url)  { urlInput.focus();  return; }
+    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+
+    // Snap to an existing category that differs only in case, so "invoice"
+    // lands in the "Invoice" folder rather than creating a twin.
+    const current = getFormulasLinks();
+    const canonical = formulaGroupNames(current).find((g) => sameGroup(g, group));
+    if (canonical) group = canonical;
+
+    const entry = { name, url };
+    if (group) entry.group = group;
+
+    if (editIndex !== null) {
+      // Keep the custom flag: editing your own entry mustn't hand it over to
+      // the shared list, where the next update would overwrite it.
+      if (current[editIndex] && current[editIndex].custom) entry.custom = true;
+      current[editIndex] = entry;
+    } else {
+      entry.custom = true;
+      current.push(entry);
+      // Jump into the folder the new form just landed in, so it's visible.
+      if (group) formulasOpenGroup = group;
+    }
+
+    saveFormulasLinks(current);
+    renderFormulasSidebar(sidebarEl);
+  });
+
+  const cancelBtn = document.createElement('button');
+  cancelBtn.className = 'note-form-cancel';
+  cancelBtn.innerText = 'Cancel';
+  cancelBtn.addEventListener('click', (e) => { e.stopPropagation(); form.remove(); });
+
+  btnRow.appendChild(saveBtn);
+  btnRow.appendChild(cancelBtn);
+  form.appendChild(nameInput);
+  form.appendChild(urlInput);
+  form.appendChild(groupInput);
+  form.appendChild(btnRow);
+
+  anchorEl.after(form);
+  nameInput.focus();
+}
+
 // ── Toggle functions ──────────────────────────────────────────────────
 
 function toggleWhitelabelSidebar() {
@@ -1179,10 +1527,13 @@ function toggleHandbookSidebar() {
 function toggleFormulasSidebar() {
   if (formulasSidebar) { closeAllSidebars(); return; }
   closeAllSidebars();
+  // Always open at the top level with a clear filter, so the panel looks the
+  // same every time rather than resuming wherever the last session ended.
+  formulasOpenGroup = null;
+  formulasFilter = '';
   formulasSidebar = document.createElement('div');
   formulasSidebar.id = 'formulasSidebar';
-  renderManagedLinkSidebar(formulasSidebar, getFormulasLinks, saveFormulasLinks,
-    (url) => openLink(url));
+  renderFormulasSidebar(formulasSidebar);
   contact.appendChild(formulasSidebar);
 }
 
@@ -2022,7 +2373,11 @@ function applyUpdateInfo(parsed, foundKeys) {
     const raw = pendingData[key];
     let toStore;
     if (mode === 'nameUrl') {
-      toStore = raw.map(([url, name]) => ({ name, url }));
+      // A third tuple element is the optional sub-menu name — only Formulas
+      // uses it today, and it's simply absent everywhere else.
+      toStore = raw.map(([url, name, group]) => (
+        group ? { name, url, group } : { name, url }
+      ));
     } else if (mode === 'labelText') {
       toStore = raw.map(([label, text]) => ({ label, text }));
     } else if (mode === 'string') {

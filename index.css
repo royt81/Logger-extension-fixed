@@ -754,6 +754,133 @@ body {
   color: var(--accent-dark);
 }
 
+/* ===== Formulas sidebar: categories, back bar, search ===== */
+
+/* Back bar shown while a category is open. */
+.formulas-back {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 5px 6px;
+  margin-bottom: 1px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-base);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--t);
+}
+
+.formulas-back:hover {
+  color: var(--accent-dark);
+}
+
+.formulas-back-chevron {
+  font-size: 16px;
+  line-height: 1;
+  color: var(--text-muted);
+}
+
+.formulas-back:hover .formulas-back-chevron {
+  color: var(--accent-dark);
+}
+
+/* Category row — a folder you click into. */
+.formulas-group-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background var(--t), border-color var(--t);
+}
+
+.formulas-group-row:hover {
+  background: var(--surface-alt);
+  border-color: var(--border);
+}
+
+.formulas-group-name {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.formulas-group-count {
+  flex-shrink: 0;
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.formulas-group-row:hover .formulas-group-count {
+  background: var(--surface-hover);
+}
+
+.formulas-group-chevron {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: 15px;
+  line-height: 1;
+}
+
+.formulas-group-row:hover .formulas-group-chevron {
+  color: var(--accent-dark);
+}
+
+/* Filter box, shown once the list is long enough to be worth searching. */
+.formulas-search {
+  padding: 0 0 3px;
+}
+
+.formulas-search-input {
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 12px;
+  outline: none;
+  transition: border-color var(--t), background var(--t);
+}
+
+.formulas-search-input:focus {
+  border-color: var(--accent);
+  background: var(--surface);
+}
+
+/* Category name shown beside a search hit, so results stay identifiable. */
+.formulas-group-tag {
+  flex-shrink: 0;
+  max-width: 74px;
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ===== Note add form / Link add form ===== */
 #noteForm,
 #linkForm {

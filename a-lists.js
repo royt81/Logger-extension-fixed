@@ -55,7 +55,17 @@ const handbookLinks = [
 
 // =====================================================================
 // Forms / formulas shown in the Formulas sidebar.
-// Shape: [url, label]
+// Shape: [url, label] or [url, label, category]
+//
+// The optional third element groups entries into sub-menus. The sidebar
+// lists each category as a folder you click into; entries with no category
+// stay at the top level, below the folders. Categories are created just by
+// naming one — there is no separate list to maintain. Spelling matters:
+// "Invoice" and "invoices" become two different folders.
+//
+//   ['https://…/wl-form', 'Onboarding form', 'Whitelabel'],
+//   ['https://…/credit',  'Credit note',     'Invoice'],
+//   ['https://…/misc',    'Loose link'],     // stays at top level
 // =====================================================================
 const formulasLinks = [
 ];

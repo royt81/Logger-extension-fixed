@@ -36,7 +36,7 @@ const DATA_UPDATED_KEY = 'logger_data_updated_at';
 // the shared JSON has since dropped. Guarded with typeof so this page still
 // works if a-lists.js ever fails to load.
 function defaultsFor(key) {
-  const asNameUrl   = (list) => (Array.isArray(list) ? list : []).map(([url, name]) => ({ name, url }));
+  const asNameUrl   = (list) => (Array.isArray(list) ? list : []).map(([url, name, group]) => ({ name, url, group: group || '' }));
   const asLabelText = (list) => (Array.isArray(list) ? list : []).map(([label, text]) => ({ label, text }));
   switch (key) {
     case 'linkList':        return typeof linkList        === 'undefined' ? [] : asNameUrl(linkList);
@@ -249,7 +249,11 @@ function applyUpdate() {
     const raw = pendingData[key];
     let toStore;
     if (mode === 'nameUrl') {
-      toStore = raw.map(([url, name]) => ({ name, url }));
+      // A third tuple element is the optional sub-menu name — only Formulas
+      // uses it today, and it's simply absent everywhere else.
+      toStore = raw.map(([url, name, group]) => (
+        group ? { name, url, group } : { name, url }
+      ));
     } else if (mode === 'labelText') {
       toStore = raw.map(([label, text]) => ({ label, text }));
     } else if (mode === 'string') {
