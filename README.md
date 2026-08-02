@@ -9,6 +9,8 @@ A Manifest V3 browser extension popup for the Rabot Charge customer service team
 - **Work-day calculator** — bidirectional. Fill any two of *Start*, *+ work days*, *= End* and the third is calculated, respecting weekends and federal German public holidays (incl. movable Easter-based ones).
 - **MP Calculator** — back-solves annual consumption from monthly prepayment (brutto), base price (netto) and work price (netto cents/kWh).
 - **Sidebars** — Whitelabel partners, Handbook tools, Formulas / forms, and a Copy/Paste menu.
+- **Formulas sub-menus** — Formulas entries can carry a category (e.g. *Whitelabel*, *Invoice*). Each category becomes a folder you click into, with a Back button; uncategorised entries stay at the top level. A search box appears once there are more than five entries and looks through every category at once.
+- **Your own entries survive updates** — anything added via a "+" button is kept when an Update Info JSON is applied. The shared list is replaced, your additions are re-appended below it.
 - **Tools sidebar** — in-app tools (ABC, MP Calculator, IBAN Validator, Compare text, Update Info) plus user-added custom tools: any name + URL, added via the sidebar's edit mode or pushed via Update Info (`customTools` key). Company-specific tools (Balance CSV Reporter, Billing PDF Reader, Ticket Links) live in their own repos and are hosted on GitHub Pages; add their URLs as custom tools.
 
 ## Install (load unpacked)
@@ -29,6 +31,7 @@ The first time you open it, type your initials and press Enter. They are stored 
 | `index.js` | Popup wiring: sections, calculator, sidebars, work-day math. |
 | `index.css` | All popup styles. Design tokens at the top. |
 | `a-lists.js` | Static data: log entries and link lists. **Edit this file to add or change items.** |
+| `merge-custom.js` | Merge rules that keep the user's own sidebar entries alive when an Update Info JSON is applied. Loaded by both `popup.html` and `update-info.html`. |
 | `update-info.html` / `.js` | Update Info page: import shared JSON (file or paste) to refresh the data lists, including `customTools`. |
 | `favicon/` | Icons. |
 
@@ -38,7 +41,8 @@ All user-visible content lives in `a-lists.js`:
 
 - **New logger line** — append to `logEntries`. Shape: `[shortLabel, fullMessage]`.
 - **New top shortcut** — append to `linkList`. Shape: `[url, label]`.
-- **New whitelabel / handbook / formulas link** — `whitelabelLinks`, `handbookLinks`, `formulasLinks`. Same shape. In `handbookLinks`, a `null` URL means run an in-app action (currently the MP Calculator toggle).
+- **New whitelabel / handbook link** — `whitelabelLinks`, `handbookLinks`. Same shape. In `handbookLinks`, a `null` URL means run an in-app action (currently the MP Calculator toggle).
+- **New formulas link** — `formulasLinks`. Shape: `[url, label]` or `[url, label, category]`. The optional third element is the sub-menu the entry appears under; categories are created just by naming one. Matching is case-insensitive, and the first spelling used is the one displayed.
 - **New copy/paste snippet** — `copyPasteMenu`. Shape: `[labelShown, textCopied]`.
 
 After editing, click the reload icon for the extension on `chrome://extensions`.
@@ -46,10 +50,26 @@ After editing, click the reload icon for the extension on `chrome://extensions`.
 ## Conventions
 
 - Plain JavaScript, CSS, and HTML — no build step.
-- Scripts in `popup.html` load in order: `a-lists.js` (data) before `index.js` (logic).
+- Scripts in `popup.html` load in order: `a-lists.js` (data), `merge-custom.js` (helpers), then `index.js` (logic). `update-info.html` loads the same three minus `index.js`.
 - Date format throughout is German: `DD.MM.YYYY`.
 - Holidays cover federally observed German public holidays only; state-specific ones (Reformationstag, Allerheiligen, Heilige Drei Könige, etc.) are not included.
 
 ## External tools
 
 The company-specific tools formerly bundled here now live in their own repos, hosted via GitHub Pages: [Balance-CSV](https://github.com/royt81/Balance-CSV), [Billing-PDF-Reader](https://github.com/royt81/Billing-PDF-Reader), and [Ticket-Links](https://github.com/royt81/Ticket-Links). Add their Pages URLs to the Tools sidebar (edit mode → *+ Add tool*) or distribute them via Update Info's `customTools` list.
+
+## Packaging for the Chrome Web Store
+
+Run `build-zip.ps1` — it copies only the files Chrome needs into a clean staging folder and produces `logger-helper-<version>.zip`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build-zip.ps1
+```
+
+Do **not** zip the repository folder by hand. `dev-assets/` (store screenshots and the pre-submission scanner) and the git metadata must stay out of the package — a stray file is a documented rejection reason. If you add a real extension file, add it to the allowlist at the top of `build-zip.ps1`.
+
+Before uploading:
+
+- Bump `version` in `manifest.json` — it must be higher than the version currently live in the store.
+- Run `node dev-assets/precheck-remote-code.js` from the repo root for a last remote-code scan.
+- Confirm the privacy policy URL in the Developer Dashboard points at a publicly reachable page.
