@@ -25,8 +25,10 @@ let phoneticSidebar = null;
 let toolsSidebar = null;
 
 // Formulas sidebar view state. null = top level; otherwise the name of the
-// sub-menu currently open. Reset every time the sidebar is opened.
+// category (and, once inside one, optionally the sub-category) currently
+// open. Reset every time the sidebar is opened.
 let formulasOpenGroup = null;
+let formulasOpenSubgroup = null;
 let formulasFilter = '';
 
 // Note add-form element (lives in main content, below #oldDate).
@@ -65,7 +67,7 @@ const UPDATE_INFO_SCHEMA = {
 // needs these to tell a real user addition apart from a factory entry the
 // shared JSON has since dropped.
 function updateDefaultsFor(key) {
-  const asNameUrl   = (list) => (Array.isArray(list) ? list : []).map(([url, name, group]) => ({ name, url, group: group || '' }));
+  const asNameUrl   = (list) => (Array.isArray(list) ? list : []).map(([url, name, group, subgroup]) => ({ name, url, group: group || '', subgroup: subgroup || '' }));
   const asLabelText = (list) => (Array.isArray(list) ? list : []).map(([label, text]) => ({ label, text }));
   switch (key) {
     case 'linkList':        return asNameUrl(linkList);
@@ -1035,11 +1037,13 @@ function getHandbookLinks() {
 }
 function saveHandbookLinks(items) { localStorage.setItem(HANDBOOK_KEY, JSON.stringify(items)); }
 
-// Formulas entries carry an optional `group` — the sub-menu they live in.
-// Empty or missing means "no folder", i.e. shown at the top level.
+// Formulas entries carry an optional `group` — the category folder they
+// live in — and, within a group, an optional `subgroup` for a second folder
+// level. Empty or missing means "no folder", i.e. shown at the top of
+// whichever level it would otherwise nest under.
 function getFormulasLinks() {
   return loadOrSeed(FORMULAS_KEY, () =>
-    formulasLinks.map(([url, name, group]) => ({ name, url, group: group || '' })));
+    formulasLinks.map(([url, name, group, subgroup]) => ({ name, url, group: group || '', subgroup: subgroup || '' })));
 }
 function saveFormulasLinks(items) { localStorage.setItem(FORMULAS_KEY, JSON.stringify(items)); }
 
@@ -1162,17 +1166,26 @@ function renderManagedLinkSidebar(sidebarEl, getItems, saveItems, urlHandler) {
 }
 
 // ── Formulas sidebar (sub-menus) ──────────────────────────────────────
-// Unlike the other link sidebars, this one drills down one level: an entry
-// may carry a `group`, and each distinct group becomes a folder you click
-// into. Entries without a group stay at the top level, listed below the
-// folders — so a setup with no categories at all still behaves exactly like
-// the old flat list, and nothing has to be migrated.
+// Unlike the other link sidebars, this one drills down: an entry may carry a
+// `group` (category), and within a group it may further carry a `subgroup`
+// (sub-category). Each distinct group becomes a folder you click into, and
+// each distinct subgroup becomes a folder inside that. Entries without a
+// group stay at the top level, and entries with a group but no subgroup stay
+// at the top of that category — listed below the folders at each level — so
+// a setup with no categories at all still behaves exactly like the old flat
+// list, and nothing has to be migrated. A subgroup with no group is not
+// possible: it's dropped when saved.
 //
-// Only one level of nesting is supported on purpose: the panel is 210px wide
-// inside a ~380px popup, and deeper trees get unusable fast.
+// Only two levels of nesting are supported on purpose: the panel is 210px
+// wide inside a ~380px popup, and anything deeper starts feeling like a file
+// tree rather than a couple of taps to the form you need.
 
 function formulaGroupOf(item) {
   return String((item && item.group) || '').trim();
+}
+
+function formulaSubgroupOf(item) {
+  return String((item && item.subgroup) || '').trim();
 }
 
 function sameGroup(a, b) {
@@ -1192,6 +1205,18 @@ function formulaGroupNames(items) {
   return seen;
 }
 
+// Same idea, one level down: distinct subgroup names among the entries that
+// belong to a given group.
+function formulaSubgroupNames(items, groupName) {
+  const seen = [];
+  items.forEach((item) => {
+    if (!sameGroup(formulaGroupOf(item), groupName)) return;
+    const sg = formulaSubgroupOf(item);
+    if (sg && !seen.some((s) => sameGroup(s, sg))) seen.push(sg);
+  });
+  return seen;
+}
+
 function renderFormulasSidebar(sidebarEl) {
   sidebarEl.innerHTML = '';
 
@@ -1200,9 +1225,14 @@ function renderFormulasSidebar(sidebarEl) {
   const filter = formulasFilter.trim().toLowerCase();
 
   // The open folder can vanish under us — e.g. its last entry was deleted, or
-  // an update removed it. Fall back to the top level instead of a blank panel.
+  // an update removed it. Fall back a level at a time instead of a blank panel.
   if (formulasOpenGroup && !groups.some((g) => sameGroup(g, formulasOpenGroup))) {
     formulasOpenGroup = null;
+    formulasOpenSubgroup = null;
+  }
+  const subgroups = formulasOpenGroup ? formulaSubgroupNames(all, formulasOpenGroup) : [];
+  if (formulasOpenSubgroup && !subgroups.some((s) => sameGroup(s, formulasOpenSubgroup))) {
+    formulasOpenSubgroup = null;
   }
 
   // Entries paired with their index in the stored array, since edit and
@@ -1214,11 +1244,14 @@ function renderFormulasSidebar(sidebarEl) {
     const back = document.createElement('button');
     back.className = 'formulas-back';
     back.innerHTML = '<span class="formulas-back-chevron">‹</span>';
-    back.appendChild(document.createTextNode(formulasOpenGroup));
-    back.title = 'Back to all categories';
+    back.appendChild(document.createTextNode(
+      formulasOpenSubgroup ? `${formulasOpenGroup} › ${formulasOpenSubgroup}` : formulasOpenGroup));
+    back.title = formulasOpenSubgroup ? `Back to ${formulasOpenGroup}` : 'Back to all categories';
     back.addEventListener('click', (e) => {
       e.stopPropagation();
-      formulasOpenGroup = null;
+      // One level at a time: leave the sub-category first, then the category.
+      if (formulasOpenSubgroup) formulasOpenSubgroup = null;
+      else formulasOpenGroup = null;
       renderFormulasSidebar(sidebarEl);
     });
     sidebarEl.appendChild(back);
@@ -1268,7 +1301,8 @@ function renderFormulasSidebar(sidebarEl) {
     const hits = indexed.filter(({ item }) =>
       String(item.name || '').toLowerCase().includes(filter) ||
       String(item.url  || '').toLowerCase().includes(filter) ||
-      formulaGroupOf(item).toLowerCase().includes(filter));
+      formulaGroupOf(item).toLowerCase().includes(filter) ||
+      formulaSubgroupOf(item).toLowerCase().includes(filter));
 
     if (hits.length === 0) {
       const empty = document.createElement('div');
@@ -1281,10 +1315,62 @@ function renderFormulasSidebar(sidebarEl) {
     return;  // no add button while filtering — the form would be confusing here
   }
 
-  if (formulasOpenGroup) {
+  if (formulasOpenSubgroup) {
+    // Deepest level: just the entries filed under this sub-category.
     indexed
-      .filter(({ item }) => sameGroup(formulaGroupOf(item), formulasOpenGroup))
+      .filter(({ item }) =>
+        sameGroup(formulaGroupOf(item), formulasOpenGroup) &&
+        sameGroup(formulaSubgroupOf(item), formulasOpenSubgroup))
       .forEach(({ item, idx }) => appendFormulaRow(sidebarEl, item, idx, false));
+  } else if (formulasOpenGroup) {
+    // Inside a category: its sub-category folders first, then the entries
+    // filed directly under the category with no sub-category.
+    subgroups.forEach((subgroupName) => {
+      const count = all.filter((item) =>
+        sameGroup(formulaGroupOf(item), formulasOpenGroup) &&
+        sameGroup(formulaSubgroupOf(item), subgroupName)).length;
+
+      const row = document.createElement('div');
+      row.className = 'formulas-group-row';
+      row.addEventListener('click', (e) => {
+        e.stopPropagation();
+        formulasOpenSubgroup = subgroupName;
+        renderFormulasSidebar(sidebarEl);
+      });
+
+      const name = document.createElement('span');
+      name.className = 'formulas-group-name';
+      name.innerText = subgroupName;
+
+      const badge = document.createElement('span');
+      badge.className = 'formulas-group-count';
+      badge.innerText = String(count);
+
+      const chevron = document.createElement('span');
+      chevron.className = 'formulas-group-chevron';
+      chevron.innerText = '›';
+
+      row.appendChild(name);
+      row.appendChild(badge);
+      row.appendChild(chevron);
+      sidebarEl.appendChild(row);
+    });
+
+    const loose = indexed.filter(({ item }) =>
+      sameGroup(formulaGroupOf(item), formulasOpenGroup) && !formulaSubgroupOf(item));
+    if (subgroups.length && loose.length) {
+      const divider = document.createElement('div');
+      divider.className = 'notes-divider';
+      sidebarEl.appendChild(divider);
+    }
+    loose.forEach(({ item, idx }) => appendFormulaRow(sidebarEl, item, idx, false));
+
+    if (!subgroups.length && !loose.length) {
+      const empty = document.createElement('div');
+      empty.className = 'notes-empty';
+      empty.innerText = 'No forms yet.';
+      sidebarEl.appendChild(empty);
+    }
   } else {
     // Folders first, then the loose entries — same convention as a file list.
     groups.forEach((groupName) => {
@@ -1295,6 +1381,7 @@ function renderFormulasSidebar(sidebarEl) {
       row.addEventListener('click', (e) => {
         e.stopPropagation();
         formulasOpenGroup = groupName;
+        formulasOpenSubgroup = null;
         renderFormulasSidebar(sidebarEl);
       });
 
@@ -1335,7 +1422,11 @@ function renderFormulasSidebar(sidebarEl) {
   // ── Add button ──
   const addBtn = document.createElement('button');
   addBtn.className = 'notes-add-btn';
-  addBtn.title = formulasOpenGroup ? `Add form to ${formulasOpenGroup}` : 'Add form';
+  addBtn.title = formulasOpenSubgroup
+    ? `Add form to ${formulasOpenGroup} › ${formulasOpenSubgroup}`
+    : formulasOpenGroup
+      ? `Add form to ${formulasOpenGroup}`
+      : 'Add form';
   addBtn.innerText = '+';
   addBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -1363,7 +1454,8 @@ function appendFormulaRow(sidebarEl, item, idx, showGroupTag) {
   if (showGroupTag && formulaGroupOf(item)) {
     const tag = document.createElement('span');
     tag.className = 'formulas-group-tag';
-    tag.innerText = formulaGroupOf(item);
+    const subgroup = formulaSubgroupOf(item);
+    tag.innerText = subgroup ? `${formulaGroupOf(item)} › ${subgroup}` : formulaGroupOf(item);
     row.appendChild(tag);
   }
 
@@ -1431,20 +1523,47 @@ function openFormulaForm(sidebarEl, anchorEl, editIndex) {
   // Adding from inside a folder pre-fills that folder — the common case.
   groupInput.value = item ? formulaGroupOf(item) : (formulasOpenGroup || '');
 
+  const subgroupInput = document.createElement('input');
+  subgroupInput.type = 'text';
+  subgroupInput.className = 'note-form-input';
+  subgroupInput.placeholder = 'Sub-category (optional)...';
+  subgroupInput.value = item ? formulaSubgroupOf(item) : (formulasOpenSubgroup || '');
+
   // Suggest the categories that already exist, so they don't get re-typed
   // slightly differently and split into two folders.
-  const listId = 'formulaGroupOptions';
-  const oldList = document.getElementById(listId);
-  if (oldList) oldList.remove();
-  const datalist = document.createElement('datalist');
-  datalist.id = listId;
+  const groupListId = 'formulaGroupOptions';
+  const oldGroupList = document.getElementById(groupListId);
+  if (oldGroupList) oldGroupList.remove();
+  const groupDatalist = document.createElement('datalist');
+  groupDatalist.id = groupListId;
   formulaGroupNames(all).forEach((g) => {
     const opt = document.createElement('option');
     opt.value = g;
-    datalist.appendChild(opt);
+    groupDatalist.appendChild(opt);
   });
-  groupInput.setAttribute('list', listId);
-  form.appendChild(datalist);
+  groupInput.setAttribute('list', groupListId);
+  form.appendChild(groupDatalist);
+
+  // Same idea for sub-categories, scoped to whichever category is currently
+  // typed in above — refreshed live as that field changes, since the right
+  // set of suggestions depends on it.
+  const subgroupListId = 'formulaSubgroupOptions';
+  const oldSubgroupList = document.getElementById(subgroupListId);
+  if (oldSubgroupList) oldSubgroupList.remove();
+  const subgroupDatalist = document.createElement('datalist');
+  subgroupDatalist.id = subgroupListId;
+  form.appendChild(subgroupDatalist);
+  function refreshSubgroupOptions() {
+    subgroupDatalist.innerHTML = '';
+    formulaSubgroupNames(all, groupInput.value.trim()).forEach((sg) => {
+      const opt = document.createElement('option');
+      opt.value = sg;
+      subgroupDatalist.appendChild(opt);
+    });
+  }
+  refreshSubgroupOptions();
+  groupInput.addEventListener('input', refreshSubgroupOptions);
+  subgroupInput.setAttribute('list', subgroupListId);
 
   const btnRow = document.createElement('div');
   btnRow.className = 'note-form-btns';
@@ -1457,18 +1576,28 @@ function openFormulaForm(sidebarEl, anchorEl, editIndex) {
     const name = nameInput.value.trim();
     let url = urlInput.value.trim();
     let group = groupInput.value.trim();
+    let subgroup = subgroupInput.value.trim();
     if (!name) { nameInput.focus(); return; }
     if (!url)  { urlInput.focus();  return; }
     if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
 
-    // Snap to an existing category that differs only in case, so "invoice"
-    // lands in the "Invoice" folder rather than creating a twin.
+    // A sub-category only makes sense inside a category — drop an orphaned
+    // one rather than filing it somewhere it can never be seen again.
+    if (!group) subgroup = '';
+
+    // Snap to an existing category/sub-category that differs only in case,
+    // so "invoice" lands in the "Invoice" folder rather than creating a twin.
     const current = getFormulasLinks();
-    const canonical = formulaGroupNames(current).find((g) => sameGroup(g, group));
-    if (canonical) group = canonical;
+    const canonicalGroup = formulaGroupNames(current).find((g) => sameGroup(g, group));
+    if (canonicalGroup) group = canonicalGroup;
+    if (subgroup) {
+      const canonicalSubgroup = formulaSubgroupNames(current, group).find((sg) => sameGroup(sg, subgroup));
+      if (canonicalSubgroup) subgroup = canonicalSubgroup;
+    }
 
     const entry = { name, url };
     if (group) entry.group = group;
+    if (subgroup) entry.subgroup = subgroup;
 
     if (editIndex !== null) {
       // Keep the custom flag: editing your own entry mustn't hand it over to
@@ -1479,7 +1608,10 @@ function openFormulaForm(sidebarEl, anchorEl, editIndex) {
       entry.custom = true;
       current.push(entry);
       // Jump into the folder the new form just landed in, so it's visible.
-      if (group) formulasOpenGroup = group;
+      if (group) {
+        formulasOpenGroup = group;
+        formulasOpenSubgroup = subgroup || null;
+      }
     }
 
     saveFormulasLinks(current);
@@ -1496,6 +1628,7 @@ function openFormulaForm(sidebarEl, anchorEl, editIndex) {
   form.appendChild(nameInput);
   form.appendChild(urlInput);
   form.appendChild(groupInput);
+  form.appendChild(subgroupInput);
   form.appendChild(btnRow);
 
   anchorEl.after(form);
@@ -1530,6 +1663,7 @@ function toggleFormulasSidebar() {
   // Always open at the top level with a clear filter, so the panel looks the
   // same every time rather than resuming wherever the last session ended.
   formulasOpenGroup = null;
+  formulasOpenSubgroup = null;
   formulasFilter = '';
   formulasSidebar = document.createElement('div');
   formulasSidebar.id = 'formulasSidebar';
@@ -2373,11 +2507,16 @@ function applyUpdateInfo(parsed, foundKeys) {
     const raw = pendingData[key];
     let toStore;
     if (mode === 'nameUrl') {
-      // A third tuple element is the optional sub-menu name — only Formulas
-      // uses it today, and it's simply absent everywhere else.
-      toStore = raw.map(([url, name, group]) => (
-        group ? { name, url, group } : { name, url }
-      ));
+      // A third tuple element is the optional category, and a fourth the
+      // optional sub-category within it — only Formulas uses either, and
+      // they're simply absent everywhere else. A sub-category with no
+      // category is dropped rather than filed somewhere unreachable.
+      toStore = raw.map(([url, name, group, subgroup]) => {
+        const entry = { name, url };
+        if (group) entry.group = group;
+        if (group && subgroup) entry.subgroup = subgroup;
+        return entry;
+      });
     } else if (mode === 'labelText') {
       toStore = raw.map(([label, text]) => ({ label, text }));
     } else if (mode === 'string') {

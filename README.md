@@ -9,7 +9,7 @@ A Manifest V3 browser extension popup for the Rabot Charge customer service team
 - **Work-day calculator** — bidirectional. Fill any two of *Start*, *+ work days*, *= End* and the third is calculated, respecting weekends and federal German public holidays (incl. movable Easter-based ones).
 - **MP Calculator** — back-solves annual consumption from monthly prepayment (brutto), base price (netto) and work price (netto cents/kWh).
 - **Sidebars** — Whitelabel partners, Handbook tools, Formulas / forms, and a Copy/Paste menu.
-- **Formulas sub-menus** — Formulas entries can carry a category (e.g. *Whitelabel*, *Invoice*). Each category becomes a folder you click into, with a Back button; uncategorised entries stay at the top level. A search box appears once there are more than five entries and looks through every category at once.
+- **Formulas sub-menus** — Formulas entries can carry a category (e.g. *Whitelabel*, *Invoice*) and, within that, a sub-category (e.g. *Offboarding*). Each category becomes a folder you click into, and each sub-category a folder inside that, with a Back button at every level; entries with no category (or category but no sub-category) stay at the top of the level they'd otherwise nest under. A search box appears once there are more than five entries and looks through every category and sub-category at once.
 - **Your own entries survive updates** — anything added via a "+" button is kept when an Update Info JSON is applied. The shared list is replaced, your additions are re-appended below it.
 - **Tools sidebar** — in-app tools (ABC, MP Calculator, IBAN Validator, Compare text, Update Info) plus user-added custom tools: any name + URL, added via the sidebar's edit mode or pushed via Update Info (`customTools` key). Company-specific tools (Balance CSV Reporter, Billing PDF Reader, Ticket Links) live in their own repos and are hosted on GitHub Pages; add their URLs as custom tools.
 
@@ -42,7 +42,7 @@ All user-visible content lives in `a-lists.js`:
 - **New logger line** — append to `logEntries`. Shape: `[shortLabel, fullMessage]`.
 - **New top shortcut** — append to `linkList`. Shape: `[url, label]`.
 - **New whitelabel / handbook link** — `whitelabelLinks`, `handbookLinks`. Same shape. In `handbookLinks`, a `null` URL means run an in-app action (currently the MP Calculator toggle).
-- **New formulas link** — `formulasLinks`. Shape: `[url, label]` or `[url, label, category]`. The optional third element is the sub-menu the entry appears under; categories are created just by naming one. Matching is case-insensitive, and the first spelling used is the one displayed.
+- **New formulas link** — `formulasLinks`. Shape: `[url, label]`, `[url, label, category]`, or `[url, label, category, subcategory]`. The optional third element is the category folder the entry appears under; the optional fourth is a sub-category folder inside that one (a sub-category with no category is dropped). Categories and sub-categories are created just by naming one. Matching is case-insensitive, and the first spelling used is the one displayed.
 - **New copy/paste snippet** — `copyPasteMenu`. Shape: `[labelShown, textCopied]`.
 
 After editing, click the reload icon for the extension on `chrome://extensions`.

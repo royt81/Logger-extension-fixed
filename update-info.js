@@ -16,6 +16,8 @@
 // key in the JSON file → { label, storageKey, mode }
 // mode 'raw'      → store the tuple array exactly as given
 // mode 'nameUrl'  → [url, label] tuples → [{name, url}, ...]
+//                   (formulasLinks may add a 3rd/4th element — category and
+//                   sub-category — see a-lists.js for the full shape)
 // mode 'labelText'→ [label, text] tuples → [{label, text}, ...]
 const SCHEMA = {
   logCode:          { label: 'Log Code (RC tag)',    storageKey: 'logger_log_code',        mode: 'string' },
@@ -36,7 +38,7 @@ const DATA_UPDATED_KEY = 'logger_data_updated_at';
 // the shared JSON has since dropped. Guarded with typeof so this page still
 // works if a-lists.js ever fails to load.
 function defaultsFor(key) {
-  const asNameUrl   = (list) => (Array.isArray(list) ? list : []).map(([url, name, group]) => ({ name, url, group: group || '' }));
+  const asNameUrl   = (list) => (Array.isArray(list) ? list : []).map(([url, name, group, subgroup]) => ({ name, url, group: group || '', subgroup: subgroup || '' }));
   const asLabelText = (list) => (Array.isArray(list) ? list : []).map(([label, text]) => ({ label, text }));
   switch (key) {
     case 'linkList':        return typeof linkList        === 'undefined' ? [] : asNameUrl(linkList);
@@ -249,11 +251,16 @@ function applyUpdate() {
     const raw = pendingData[key];
     let toStore;
     if (mode === 'nameUrl') {
-      // A third tuple element is the optional sub-menu name — only Formulas
-      // uses it today, and it's simply absent everywhere else.
-      toStore = raw.map(([url, name, group]) => (
-        group ? { name, url, group } : { name, url }
-      ));
+      // A third tuple element is the optional category, and a fourth the
+      // optional sub-category within it — only Formulas uses either, and
+      // they're simply absent everywhere else. A sub-category with no
+      // category is dropped rather than filed somewhere unreachable.
+      toStore = raw.map(([url, name, group, subgroup]) => {
+        const entry = { name, url };
+        if (group) entry.group = group;
+        if (group && subgroup) entry.subgroup = subgroup;
+        return entry;
+      });
     } else if (mode === 'labelText') {
       toStore = raw.map(([label, text]) => ({ label, text }));
     } else if (mode === 'string') {

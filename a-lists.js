@@ -55,17 +55,24 @@ const handbookLinks = [
 
 // =====================================================================
 // Forms / formulas shown in the Formulas sidebar.
-// Shape: [url, label] or [url, label, category]
+// Shape: [url, label] or [url, label, category] or
+//        [url, label, category, subcategory]
 //
-// The optional third element groups entries into sub-menus. The sidebar
-// lists each category as a folder you click into; entries with no category
-// stay at the top level, below the folders. Categories are created just by
-// naming one — there is no separate list to maintain. Spelling matters:
-// "Invoice" and "invoices" become two different folders.
+// The optional third element groups entries into a category folder. The
+// optional fourth further groups them into a sub-category folder inside
+// that category — a sub-category with no category is dropped rather than
+// filed somewhere unreachable. The sidebar lists each category as a folder
+// you click into, and each sub-category as a folder inside that; entries
+// with no category stay at the top level, below the folders, and the same
+// goes for entries with a category but no sub-category. Categories and
+// sub-categories are created just by naming one — there is no separate list
+// to maintain. Spelling matters: "Invoice" and "invoices" become two
+// different folders.
 //
-//   ['https://…/wl-form', 'Onboarding form', 'Whitelabel'],
-//   ['https://…/credit',  'Credit note',     'Invoice'],
-//   ['https://…/misc',    'Loose link'],     // stays at top level
+//   ['https://…/wl-form',   'Onboarding form', 'Whitelabel'],
+//   ['https://…/wl-cancel', 'Cancellation',     'Whitelabel', 'Offboarding'],
+//   ['https://…/credit',    'Credit note',      'Invoice'],
+//   ['https://…/misc',      'Loose link'],      // stays at top level
 // =====================================================================
 const formulasLinks = [
 ];
