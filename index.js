@@ -2259,7 +2259,14 @@ function openLink(url) {
   const target = !hasScheme && typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL
     ? chrome.runtime.getURL(url)
     : url;
-  window.open(target, '_blank');
+  // chrome.tabs.create handles schemes window.open silently refuses from a
+  // popup (notably file:///…, which still needs "Allow access to file URLs"
+  // enabled on the extension's details page).
+  if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.create) {
+    chrome.tabs.create({ url: target });
+  } else {
+    window.open(target, '_blank');
+  }
 }
 
 // =====================================================================
