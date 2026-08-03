@@ -2464,7 +2464,10 @@ function handleUpdateInfoSubmit() {
   let linksFixed = 0;
   function unwrapMarkdownLinks(value) {
     if (typeof value === 'string') {
-      const m = value.match(/^\[([^\]]*)\]\(([^)]*)\)$/);
+      // Greedy match so URLs containing ")" or "]" (e.g. "file.pdf%20(1).pdf")
+      // still unwrap — anchored, so it only matches strings that are entirely
+      // one markdown link.
+      const m = value.match(/^\[([\s\S]*)\]\(([\s\S]*)\)$/);
       if (m) { linksFixed++; return m[2]; }
       return value;
     }
