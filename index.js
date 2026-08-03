@@ -2250,10 +2250,13 @@ function closeNoteForm() {
 
 // Resolve extension-internal paths through chrome.runtime.getURL so they
 // work regardless of where window.open resolves the relative URL from.
+// Only schemeless values (e.g. "handbook.html") are extension-internal —
+// anything with a scheme (https:, file:, mailto:, …) is opened as-is,
+// so file:///C:/... links don't get an extension://<id>/ prefix.
 function openLink(url) {
   if (!url) return;
-  const isExtensionPage = !/^https?:\/\//i.test(url);
-  const target = isExtensionPage && typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL
+  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(url);
+  const target = !hasScheme && typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL
     ? chrome.runtime.getURL(url)
     : url;
   window.open(target, '_blank');
