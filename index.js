@@ -554,7 +554,7 @@ function openLinkForm() {
     let url = urlInput.value.trim();
     if (!name) { nameInput.focus(); return; }
     if (!url)  { urlInput.focus();  return; }
-    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    if (!/^(https?|file|ftp|chrome|edge|about|mailto|tel):/i.test(url)) url = 'https://' + url;
     const links = getLinks();
     // custom: true survives Update Info — see mergeWithCustom().
     links.push({ name, url, custom: true });
@@ -1140,7 +1140,7 @@ function renderManagedLinkSidebar(sidebarEl, getItems, saveItems, urlHandler) {
       let url = urlInput.value.trim();
       if (!name) { nameInput.focus(); return; }
       if (!url)  { urlInput.focus();  return; }
-      if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+      if (!/^(https?|file|ftp|chrome|edge|about|mailto|tel):/i.test(url)) url = 'https://' + url;
       const current = getItems();
       // custom: true marks this as the user's own entry, so applying an
       // Update Info JSON re-appends it instead of wiping it out.
@@ -1579,7 +1579,7 @@ function openFormulaForm(sidebarEl, anchorEl, editIndex) {
     let subgroup = subgroupInput.value.trim();
     if (!name) { nameInput.focus(); return; }
     if (!url)  { urlInput.focus();  return; }
-    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    if (!/^(https?|file|ftp|chrome|edge|about|mailto|tel):/i.test(url)) url = 'https://' + url;
 
     // A sub-category only makes sense inside a category — drop an orphaned
     // one rather than filing it somewhere it can never be seen again.
@@ -2263,7 +2263,15 @@ function openLink(url) {
   // popup (notably file:///…, which still needs "Allow access to file URLs"
   // enabled on the extension's details page).
   if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.create) {
-    chrome.tabs.create({ url: target });
+    chrome.tabs.create({ url: target }, () => {
+      if (chrome.runtime && chrome.runtime.lastError) {
+        // Most common cause: a file:/// link without local file access.
+        const hint = /^file:/i.test(target)
+          ? 'To open file:/// links, enable "Allow access to file URLs" for this extension:\nbrowser menu → Extensions → Logger Helper → Details.'
+          : chrome.runtime.lastError.message;
+        alert('Could not open the link:\n' + target + '\n\n' + hint);
+      }
+    });
   } else {
     window.open(target, '_blank');
   }
