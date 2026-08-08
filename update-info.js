@@ -29,6 +29,7 @@ const SCHEMA = {
   phoneticAlphabet: { label: 'Phonetic alphabet',    storageKey: 'logger_phonetic',        mode: 'raw' },
   copyPasteMenu:    { label: 'Copy/Paste menu',      storageKey: 'logger_quick_copy',      mode: 'labelText' },
   customTools:      { label: 'Custom tools',         storageKey: 'logger_tools_custom',    mode: 'nameUrl' },
+  usageCounter:     { label: 'Usage counter',        storageKey: 'logger_stats_off',       mode: 'flag' },
 };
 
 const DATA_UPDATED_KEY = 'logger_data_updated_at';
@@ -188,7 +189,10 @@ function parseAndPreview(text, sourceLabel, extraLabel) {
 }
 
 function isValidForKey(key, value) {
-  return SCHEMA[key].mode === 'string' ? typeof value === 'string' : Array.isArray(value);
+  const mode = SCHEMA[key].mode;
+  if (mode === 'string') return typeof value === 'string';
+  if (mode === 'flag') return typeof value === 'boolean';
+  return Array.isArray(value);
 }
 
 function renderPreview(parsed) {
@@ -209,7 +213,10 @@ function renderPreview(parsed) {
     nameCell.textContent = SCHEMA[key].label;
     const countCell = document.createElement('td');
     countCell.className = 'count';
-    countCell.textContent = SCHEMA[key].mode === 'string' ? parsed[key] : parsed[key].length;
+    const cmode = SCHEMA[key].mode;
+    countCell.textContent = cmode === 'string' ? parsed[key]
+                          : cmode === 'flag' ? (parsed[key] ? 'on' : 'off')
+                          : parsed[key].length;
     row.appendChild(nameCell);
     row.appendChild(countCell);
     previewBody.appendChild(row);
@@ -218,7 +225,7 @@ function renderPreview(parsed) {
   const warnings = [];
   if (unknownKeys.length) warnings.push(`Ignoring unrecognized key(s): ${unknownKeys.join(', ')}.`);
   if (badShapeKeys.length) warnings.push(`Ignoring key(s) that aren't arrays: ${badShapeKeys.join(', ')}.`);
-  const skippedKeys = knownKeys.filter((k) => !foundKeys.includes(k));
+  const skippedKeys = knownKeys.filter((k) => !foundKeys.includes(k) && SCHEMA[k].mode !== 'flag');
   if (skippedKeys.length) warnings.push(`Not included in this file, so left unchanged: ${skippedKeys.map((k) => SCHEMA[k].label).join(', ')}.`);
 
   previewWarnings.innerHTML = warnings.length
@@ -268,6 +275,11 @@ function applyUpdate() {
       toStore = raw.map(([label, text]) => ({ label, text }));
     } else if (mode === 'string') {
       localStorage.setItem(storageKey, raw);
+      return;
+    } else if (mode === 'flag') {
+      // usageCounter:false parks the "off" marker; true clears it.
+      if (raw === false) localStorage.setItem(storageKey, '1');
+      else localStorage.removeItem(storageKey);
       return;
     } else {
       // Raw tuple lists (log entries, phonetic alphabet) have no add-form in

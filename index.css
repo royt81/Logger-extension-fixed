@@ -59,6 +59,11 @@ body {
   opacity: 0.6;
 }
 
+/* Usage counter lives in this footer — TEMPORARY, remove before v2.0 */
+#version-footer:hover {
+  opacity: 1;
+}
+
 /* ===== Main container ===== */
 #contact {
   position: relative;

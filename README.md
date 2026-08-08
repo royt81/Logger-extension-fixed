@@ -54,6 +54,31 @@ After editing, click the reload icon for the extension on `chrome://extensions`.
 - Date format throughout is German: `DD.MM.YYYY`.
 - Holidays cover federally observed German public holidays only; state-specific ones (Reformationstag, Allerheiligen, Heilige Drei Könige, etc.) are not included.
 
+## Usage counter (temporary)
+
+The version footer doubles as a small usage counter: `v1.5.4 · 318 · 24d` —
+total copies, then the number of distinct days the popup has been used. Hover
+for the breakdown, click to copy a one-line summary, hold for 1.5 s to reset.
+
+It stores three integers under `logger_stats` and nothing else — no copied text,
+no ticket references, no initials, no per-action timestamps, and no network
+calls. Clearing browser data removes it.
+
+Push `{"usageCounter": false}` through Update Info to switch it off for everyone
+without a new release; `true` switches it back on.
+
+**This is temporary — remove it before v2.0:**
+
+1. Delete the `Usage counter — TEMPORARY` block in `index.js` (it ends with
+   `// ===== end usage counter =====`, just above
+   `showVersionFooter()`).
+2. Revert `copyText(text, kind)` to `copyText(text)` and drop `bumpStat(kind)`;
+   remove the `, 'log'` argument at the logger-entry call site.
+3. Restore the four-line `showVersionFooter()`.
+4. Remove `#version-footer:hover` from `index.css`.
+5. Remove the `usageCounter` entry and the three `flag` branches in
+   `update-info.js`.
+
 ## External tools
 
 The company-specific tools formerly bundled here now live in their own repos, hosted via GitHub Pages: [Balance-CSV](https://github.com/royt81/Balance-CSV), [Billing-PDF-Reader](https://github.com/royt81/Billing-PDF-Reader), and [Ticket-Links](https://github.com/royt81/Ticket-Links). Add their Pages URLs to the Tools sidebar (edit mode → *+ Add tool*) or distribute them via Update Info's `customTools` list.

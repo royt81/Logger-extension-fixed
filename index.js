@@ -148,11 +148,103 @@ function run() {
   showVersionFooter();
 }
 
+// =====================================================================
+// Usage counter — TEMPORARY, remove before v2.0 (see README)
+// Local only, never transmitted. Three integers, no content of any kind:
+// total copies, logger-entry copies, and how many distinct days the popup
+// was used. Long-press the version footer to wipe it.
+// Kill switch: apply an Update Info JSON containing "usageCounter": false
+// =====================================================================
+const STATS_KEY = 'logger_stats';
+const STATS_OFF_KEY = 'logger_stats_off';
+
+function statsEnabled() {
+  return localStorage.getItem(STATS_OFF_KEY) !== '1';
+}
+
+function readStats() {
+  try { return JSON.parse(localStorage.getItem(STATS_KEY) || '{}'); }
+  catch (_) { return {}; }
+}
+
+function bumpStat(kind) {
+  if (!statsEnabled()) return;
+  try {
+    const s = readStats();
+    const today = formatDateISO(new Date());
+    s.n = (s.n || 0) + 1;
+    if (kind === 'log') s.log = (s.log || 0) + 1;
+    if (s.last !== today) {
+      s.d = (s.d || 0) + 1;
+      s.last = today;
+    }
+    localStorage.setItem(STATS_KEY, JSON.stringify(s));
+  } catch (_) {}
+}
+
+function formatDateISO(d) {
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return d.getFullYear() + '-' + mm + '-' + dd;
+}
+
+function statsSummaryLine() {
+  const s = readStats();
+  let v = '';
+  try { v = chrome.runtime.getManifest().version; } catch (_) {}
+  return 'Logger v' + v + ' \u00b7 ' + (s.n || 0) + ' copies \u00b7 '
+       + (s.d || 0) + ' active days \u00b7 ' + (s.log || 0) + ' logger entries';
+}
+// ===== end usage counter =====
+
 function showVersionFooter() {
   try {
     const v = chrome.runtime.getManifest().version;
     const el = document.getElementById('version-footer');
-    if (el) el.textContent = 'v' + v;
+    if (!el) return;
+
+    if (!statsEnabled()) {
+      el.textContent = 'v' + v;
+      el.removeAttribute('title');
+      el.style.cursor = '';
+      return;
+    }
+
+    const s = readStats();
+    el.textContent = 'v' + v + ' \u00b7 ' + (s.n || 0) + ' \u00b7 ' + (s.d || 0) + 'd';
+    el.title = (s.n || 0) + ' copies over ' + (s.d || 0) + ' days ('
+             + (s.log || 0) + ' logger entries). Stored only in this browser, '
+             + 'never sent anywhere. Click to copy \u00b7 hold to reset.';
+    el.style.cursor = 'pointer';
+
+    if (!el.dataset.statsBound) {
+      el.dataset.statsBound = '1';
+      let held = false;
+      let timer = null;
+
+      el.addEventListener('click', () => {
+        if (held) { held = false; return; }
+        // deliberately not copyText() — reading your own total must not
+        // increment it.
+        navigator.clipboard.writeText(statsSummaryLine());
+        const keep = el.textContent;
+        el.textContent = 'copied \u2713';
+        setTimeout(() => { el.textContent = keep; }, 1200);
+      });
+
+      el.addEventListener('mousedown', () => {
+        timer = setTimeout(() => {
+          held = true;
+          localStorage.removeItem(STATS_KEY);
+          showVersionFooter();
+          el.textContent = 'reset \u2713';
+          setTimeout(showVersionFooter, 1200);
+        }, 1500);
+      });
+
+      ['mouseup', 'mouseleave'].forEach((ev) =>
+        el.addEventListener(ev, () => clearTimeout(timer)));
+    }
   } catch (_) {}
 }
 
@@ -437,7 +529,7 @@ function buildLogList() {
       // actually takes effect once pasted through Update Info.
       const activeLogCode = getLogCode();
       const codeTag = (typeof activeLogCode === 'string' && activeLogCode.trim()) ? activeLogCode.trim() + '_' : '';
-      copyText(`${dateToday}_${codeTag}${workerInitials}: ${fullMessage}`);
+      copyText(`${dateToday}_${codeTag}${workerInitials}: ${fullMessage}`, 'log');
     });
     eventList.appendChild(item);
   });
@@ -2266,10 +2358,11 @@ function openLink(url) {
     chrome.tabs.create({ url: target }, () => {
       if (chrome.runtime && chrome.runtime.lastError) {
         // Most common cause: a file:/// link without local file access.
+        const reason = chrome.runtime.lastError.message || 'Unknown error';
         const hint = /^file:/i.test(target)
-          ? 'To open file:/// links, enable "Allow access to file URLs" for this extension:\nbrowser menu → Extensions → Logger Helper → Details.'
-          : chrome.runtime.lastError.message;
-        alert('Could not open the link:\n' + target + '\n\n' + hint);
+          ? '\n\nTo open file:/// links, enable "Allow access to file URLs" for this extension:\nbrowser menu → Extensions → Logger Helper → Details.'
+          : '';
+        alert('Could not open the link:\n' + target + '\n\n' + reason + hint);
       }
     });
   } else {
@@ -2280,9 +2373,10 @@ function openLink(url) {
 // =====================================================================
 // Clipboard helper
 // =====================================================================
-async function copyText(text) {
+async function copyText(text, kind) {
   try {
     await navigator.clipboard.writeText(text);
+    bumpStat(kind);
     return true;
   } catch (err) {
     console.error('Clipboard write failed:', err);
