@@ -155,15 +155,18 @@ function run() {
 // was used. Long-press the version footer to wipe it.
 // Kill switch: apply an Update Info JSON containing "usageCounter": false
 // =====================================================================
-const STATS_KEY = 'logger_stats';
-const STATS_OFF_KEY = 'logger_stats_off';
+// Keys are literals rather than module-level consts on purpose:
+// showVersionFooter() runs at the top of this file, before a const
+// declared down here would be initialised (temporal dead zone).
+function statsKey() { return 'logger_stats'; }
+function statsOffKey() { return 'logger_stats_off'; }
 
 function statsEnabled() {
-  return localStorage.getItem(STATS_OFF_KEY) !== '1';
+  return localStorage.getItem(statsOffKey()) !== '1';
 }
 
 function readStats() {
-  try { return JSON.parse(localStorage.getItem(STATS_KEY) || '{}'); }
+  try { return JSON.parse(localStorage.getItem(statsKey()) || '{}'); }
   catch (_) { return {}; }
 }
 
@@ -178,7 +181,7 @@ function bumpStat(kind) {
       s.d = (s.d || 0) + 1;
       s.last = today;
     }
-    localStorage.setItem(STATS_KEY, JSON.stringify(s));
+    localStorage.setItem(statsKey(), JSON.stringify(s));
   } catch (_) {}
 }
 
@@ -235,7 +238,7 @@ function showVersionFooter() {
       el.addEventListener('mousedown', () => {
         timer = setTimeout(() => {
           held = true;
-          localStorage.removeItem(STATS_KEY);
+          localStorage.removeItem(statsKey());
           showVersionFooter();
           el.textContent = 'reset \u2713';
           setTimeout(showVersionFooter, 1200);
