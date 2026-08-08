@@ -57,12 +57,17 @@ After editing, click the reload icon for the extension on `chrome://extensions`.
 ## Usage counter (temporary)
 
 The version footer doubles as a small usage counter: `v1.5.4 · 318 · 24d` —
-total copies, then the number of distinct days the popup has been used. Hover
+total actions, then the number of distinct days the popup has been used. Hover
 for the breakdown, click to copy a one-line summary, hold for 1.5 s to reset.
 
-It stores three integers under `logger_stats` and nothing else — no copied text,
-no ticket references, no initials, no per-action timestamps, and no network
-calls. Clearing browser data removes it.
+Two choke points feed it: `copyText()` for anything reaching the clipboard
+(logger entries, date shortcuts, the work-day calculator, copy/paste snippets,
+notes) and `openLink()` for every shortcut, sidebar link and custom tool opened.
+Handbook entries with a `null` URL run an in-app action and are not counted.
+
+It stores four integers under `logger_stats` and nothing else — no copied text,
+no URLs, no ticket references, no initials, no per-action timestamps, and no
+network calls. Clearing browser data removes it.
 
 Push `{"usageCounter": false}` through Update Info to switch it off for everyone
 without a new release; `true` switches it back on.
@@ -73,7 +78,8 @@ without a new release; `true` switches it back on.
    `// ===== end usage counter =====`, just above
    `showVersionFooter()`).
 2. Revert `copyText(text, kind)` to `copyText(text)` and drop `bumpStat(kind)`;
-   remove the `, 'log'` argument at the logger-entry call site.
+   remove the `, 'log'` argument at the logger-entry call site, and remove the
+   `bumpStat('link')` line at the top of `openLink()`.
 3. Restore the four-line `showVersionFooter()`.
 4. Remove `#version-footer:hover` from `index.css`.
 5. Remove the `usageCounter` entry and the three `flag` branches in

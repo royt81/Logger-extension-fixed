@@ -177,6 +177,7 @@ function bumpStat(kind) {
     const today = formatDateISO(new Date());
     s.n = (s.n || 0) + 1;
     if (kind === 'log') s.log = (s.log || 0) + 1;
+    if (kind === 'link') s.lnk = (s.lnk || 0) + 1;
     if (s.last !== today) {
       s.d = (s.d || 0) + 1;
       s.last = today;
@@ -195,8 +196,10 @@ function statsSummaryLine() {
   const s = readStats();
   let v = '';
   try { v = chrome.runtime.getManifest().version; } catch (_) {}
-  return 'Logger v' + v + ' \u00b7 ' + (s.n || 0) + ' copies \u00b7 '
-       + (s.d || 0) + ' active days \u00b7 ' + (s.log || 0) + ' logger entries';
+  const other = Math.max(0, (s.n || 0) - (s.log || 0) - (s.lnk || 0));
+  return 'Logger v' + v + ' \u00b7 ' + (s.n || 0) + ' actions \u00b7 '
+       + (s.d || 0) + ' active days \u00b7 ' + (s.log || 0) + ' logger entries \u00b7 '
+       + other + ' other copies \u00b7 ' + (s.lnk || 0) + ' links & tools';
 }
 // ===== end usage counter =====
 
@@ -215,9 +218,12 @@ function showVersionFooter() {
 
     const s = readStats();
     el.textContent = 'v' + v + ' \u00b7 ' + (s.n || 0) + ' \u00b7 ' + (s.d || 0) + 'd';
-    el.title = (s.n || 0) + ' copies over ' + (s.d || 0) + ' days ('
-             + (s.log || 0) + ' logger entries). Stored only in this browser, '
-             + 'never sent anywhere. Click to copy \u00b7 hold to reset.';
+    const other = Math.max(0, (s.n || 0) - (s.log || 0) - (s.lnk || 0));
+    el.title = (s.n || 0) + ' actions over ' + (s.d || 0) + ' days \u2014 '
+             + (s.log || 0) + ' logger entries, ' + other + ' other copies, '
+             + (s.lnk || 0) + ' links & tools opened.\n'
+             + 'Stored only in this browser, never sent anywhere.\n'
+             + 'Click to copy \u00b7 hold to reset.';
     el.style.cursor = 'pointer';
 
     if (!el.dataset.statsBound) {
@@ -2350,6 +2356,7 @@ function closeNoteForm() {
 // so file:///C:/... links don't get an extension://<id>/ prefix.
 function openLink(url) {
   if (!url) return;
+  bumpStat('link');
   const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(url);
   const target = !hasScheme && typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL
     ? chrome.runtime.getURL(url)
