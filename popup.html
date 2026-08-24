@@ -8,8 +8,13 @@
   <link rel="stylesheet" href="index.css">
 </head>
 <body>
-  <div id="contact"></div>
-  <div id="version-footer"></div>
+  <!-- Rounded shell: carries the gradient so the popup's own corners can be
+       rounded. body stays transparent, which lets Chrome's popup background
+       show through the corners. Set --radius-shell: 0 to go back to square. -->
+  <div id="appShell">
+    <div id="contact"></div>
+    <div id="version-footer"></div>
+  </div>
 
   <!-- Data first, then helpers, then logic. -->
   <script src="a-lists.js"></script>

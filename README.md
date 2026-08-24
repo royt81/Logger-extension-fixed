@@ -2,6 +2,15 @@
 
 A Manifest V3 browser extension popup for the Rabot Charge customer service team. Keeps date utilities, copy-paste templates, work-day calculations, and a link sidebar one click away while writing customer notes and emails.
 
+## Author
+
+Designed and built by **Roy Tate** (Customer Service, Rabot Energy DE GmbH), who
+maintains it. Questions, bugs and requests: roytate.berlin@googlemail.com
+
+It began as a personal tool for cutting repetitive work out of writing case notes,
+and became the CS team's standard toolbox as colleagues asked for their own
+additions. Please keep this attribution intact in forks and redistributions.
+
 ## Features
 
 - **Logger entries** — click any row to copy a `DD.MM.YYYY_INITIALS: <message>` line to the clipboard, ready to paste into the case log. Set `logCode` in `a-lists.js` to prefix it as `DD.MM.YYYY_<logCode>_INITIALS: <message>` instead.

@@ -28,6 +28,7 @@
   --radius-sm:        4px;
   --radius-md:        7px;
   --radius-lg:        10px;
+  --radius-shell:     14px;  /* the popup's own outer corners — set 0 for square */
   --shadow-sm:        0 1px 4px rgba(0,0,0,.09);
   --shadow-md:        0 4px 14px rgba(0,0,0,.17);
   --t:                .14s ease;
@@ -44,10 +45,26 @@
 
 html, body { min-width: 360px; }
 
+/* The gradient lives on #appShell, not on body: a transparent body lets the
+   browser's own popup background show through the rounded corners. */
+html, body {
+  background: transparent;
+}
+
 body {
   font-size: 14px;
-  background: linear-gradient(160deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
   min-height: 100vh;
+}
+
+/* ===== Rounded popup shell ===== */
+#appShell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background: linear-gradient(160deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
+  border-radius: var(--radius-shell);
+  /* No overflow:hidden — open sidebars are taller than the static content and
+     must stay scrollable rather than being clipped at the shell edge. */
 }
 
 /* ===== Version footer ===== */
