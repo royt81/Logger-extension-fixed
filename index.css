@@ -76,9 +76,21 @@ body {
   opacity: 0.6;
 }
 
-/* Usage counter lives in this footer — TEMPORARY, remove before v2.0 */
-#version-footer:hover {
-  opacity: 1;
+/* The reset sets a color on every element, so the span needs its own —
+   inheriting from #version-footer is not enough on the dark shell. */
+#version-relax {
+  color: var(--text-muted, #888);
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  transition: color var(--t);
+}
+
+#version-relax:hover,
+#version-relax:focus-visible {
+  color: var(--text-on-dark, #fff);
+  text-decoration-style: solid;
+  outline: none;
 }
 
 /* ===== Main container ===== */
