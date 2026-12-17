@@ -12,8 +12,9 @@
   --surface-hover:    #e4eeff;
   --border:           #d2dbe8;
   --border-hover:     #8aaed6;
-  --accent:           #0ea66e;
-  --accent-hover:     #0c9360;
+  --accent:           #0b7f55;  /* was #0ea66e — darkened so white text on it passes WCAG AA (5.0:1) */
+  --accent-hover:     #096f4b;
+  --focus-ring:       #1a6db5;  /* keyboard focus outline on light surfaces */
   --accent-dark:      #073d28;
   --primary:          #1a6db5;
   --text-base:        #0d1b2a;
@@ -71,15 +72,15 @@ body {
 #version-footer {
   text-align: center;
   font-size: 10px;
-  color: var(--text-muted, #888);
+  /* Light grey on the dark shell (was muted grey at 60% opacity, ~2:1). */
+  color: #b8c4d0;
   padding: 4px 0 6px;
-  opacity: 0.6;
 }
 
 /* The reset sets a color on every element, so the span needs its own —
    inheriting from #version-footer is not enough on the dark shell. */
 #version-relax {
-  color: var(--text-muted, #888);
+  color: #b8c4d0;
   cursor: pointer;
   text-decoration: underline dotted;
   text-underline-offset: 2px;
@@ -1720,4 +1721,205 @@ body {
 @media (max-width: 360px) {
   body { font-size: 13px; }
   .item, .link-element { font-size: 12px; }
+}
+
+
+/* =====================================================================
+   Global search
+   ===================================================================== */
+#globalSearch {
+  position: relative;
+}
+
+#globalSearchInput {
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 13px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition: border-color var(--t), box-shadow var(--t);
+}
+
+#globalSearchInput::placeholder { color: var(--text-muted); }
+
+#globalSearchInput:focus {
+  outline: none;
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 3px rgba(26,109,181,.25);
+}
+
+#globalSearchResults {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 60vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  padding: 4px;
+  z-index: 30;
+  animation: slideDown 0.15s ease forwards;
+}
+
+#globalSearchResults[hidden] { display: none; }
+
+.search-result {
+  padding: 6px 8px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.search-result.active { background: var(--surface-hover); }
+
+.search-result-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.search-result-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-result-verb {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+  visibility: hidden;
+}
+
+.search-result.active .search-result-verb { visibility: visible; }
+
+.search-result-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-badge {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+
+.search-badge-log-line   { background: #e3effa; border-color: #b6d2ee; }
+.search-badge-quick-copy,
+.search-badge-note       { background: #e6f5ee; border-color: #a9dcc3; }
+.search-badge-formulas   { background: #fdf1e2; border-color: #f0cf9f; }
+.search-badge-tool       { background: #efe9fb; border-color: #cbbcef; }
+
+.search-empty {
+  padding: 10px 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* =====================================================================
+   Toast — "Copied ✓"
+   ===================================================================== */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translate(-50%, 8px);
+  max-width: calc(100% - 28px);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px 14px;
+  border-radius: var(--radius-lg);
+  background: #12243a;
+  box-shadow: var(--shadow-md);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 100;
+  transition: opacity .18s ease, transform .18s ease;
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.toast-msg {
+  font-size: 13px;
+  font-weight: 700;
+  color: #7fe0b0;
+}
+
+.toast-error .toast-msg { color: #ffb4a8; }
+
+.toast-detail {
+  font-size: 11px;
+  color: #d5dde6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* =====================================================================
+   Accessibility — keyboard focus, hidden-on-hover buttons, motion
+   ===================================================================== */
+/* A clear ring for keyboard users only (mouse clicks don't show it). */
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Inside cards and menus that clip their overflow, draw the ring inside
+   the element so it isn't cut off. */
+#eventList :focus-visible,
+#shortcutsTable :focus-visible,
+#oldDate :focus-visible,
+#whitelabelSidebar :focus-visible,
+#handbookSidebar :focus-visible,
+#formulasSidebar :focus-visible,
+#notesSidebar :focus-visible,
+#toolsSidebar :focus-visible {
+  outline-offset: -2px;
+}
+
+/* White ring where the background is dark. */
+#topBar :focus-visible,
+#version-footer :focus-visible {
+  outline-color: #ffffff;
+}
+
+/* Delete / edit buttons only appeared on mouse hover; show them when the
+   row has keyboard focus too, so they can be reached without a mouse. */
+.notes-item:focus-within .notes-delete-btn,
+.notes-item:focus-within .notes-edit-btn,
+.link-element-custom:focus-within .link-delete-btn,
+.notes-delete-btn:focus-visible,
+.notes-edit-btn:focus-visible,
+.link-delete-btn:focus-visible {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
 }

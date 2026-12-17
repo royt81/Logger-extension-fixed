@@ -146,6 +146,7 @@ function run() {
   buildMPCalculator();
   buildTextCompare();
   showVersionFooter();
+  focusGlobalSearch();
 }
 
 // Target of the "relax" link in the version footer. Opened through
@@ -266,6 +267,7 @@ function buildSections() {
   mainSideContact.appendChild(ibanPanel);
 
   contact.appendChild(topBar);
+  contact.appendChild(buildGlobalSearch());
   contact.appendChild(mainSideContact);
 }
 
@@ -459,16 +461,7 @@ function buildLogList() {
     const item = document.createElement('div');
     item.className = `item ${i % 2 === 0 ? 'item-even' : 'item-odd'}`;
     item.innerText = `${dateToday} ${workerInitials}: ${shortLabel}`;
-    item.addEventListener('click', () => {
-      // The log code tag is optional — omit it (and its extra underscore)
-      // entirely when blank, instead of hardcoding "_RC_". getLogCode()
-      // prefers whatever Update Info has pushed to storage over the
-      // a-lists.js default, so the Logger Settings Tool's Log Code field
-      // actually takes effect once pasted through Update Info.
-      const activeLogCode = getLogCode();
-      const codeTag = (typeof activeLogCode === 'string' && activeLogCode.trim()) ? activeLogCode.trim() + '_' : '';
-      copyText(`${dateToday}_${codeTag}${workerInitials}: ${fullMessage}`);
-    });
+    item.addEventListener('click', () => copyText(buildLogLine(fullMessage)));
     eventList.appendChild(item);
   });
 
@@ -503,6 +496,19 @@ function buildLogList() {
     }
   });
   eventList.appendChild(changeInitialsButton);
+}
+
+// The full line that goes to the clipboard for a log entry.
+// The log code tag is optional — omit it (and its extra underscore)
+// entirely when blank, instead of hardcoding "_RC_". getLogCode()
+// prefers whatever Update Info has pushed to storage over the
+// a-lists.js default, so the Logger Settings Tool's Log Code field
+// actually takes effect once pasted through Update Info.
+function buildLogLine(fullMessage) {
+  const workerInitials = (localStorage.getItem(INITIALS_KEY) || nameInput.value || '').toUpperCase();
+  const activeLogCode = getLogCode();
+  const codeTag = (typeof activeLogCode === 'string' && activeLogCode.trim()) ? activeLogCode.trim() + '_' : '';
+  return `${dateToday}_${codeTag}${workerInitials}: ${fullMessage}`;
 }
 
 // =====================================================================
@@ -928,7 +934,8 @@ function buildIbanPanel(el) {
   copyBtn.style.display = 'none';
   copyBtn.addEventListener('click', () => {
     const raw = input.value.replace(/\s+/g, '').toUpperCase();
-    navigator.clipboard.writeText(raw).then(() => {
+    copyText(raw).then((ok) => {
+      if (!ok) return;
       copyBtn.textContent = 'Copied!';
       setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1500);
     });
@@ -1712,16 +1719,31 @@ function toggleToolsSidebar() {
   contact.appendChild(toolsSidebar);
 }
 
-function renderToolsSidebar(container, editMode = false) {
-  container.innerHTML = '';
-
-  const allTools = [
+// Built-in tools, in sidebar order. Also used by the global search.
+function getBuiltInTools() {
+  return [
     { name: 'ABC',             action: () => togglePhoneticSidebar() },
     { name: 'MP Calculator',   action: () => { closeAllSidebars(); toggleMPCalculator(); } },
     { name: 'IBAN Validator',  action: () => { closeAllSidebars(); toggleIbanPanel(); } },
     { name: 'Compare text',    action: () => { closeAllSidebars(); toggleTextCompare(); } },
     { name: 'Update Info',     action: () => { closeAllSidebars(); toggleUpdateInfoForm(); } },
   ];
+}
+
+// Tools the user can currently see in the sidebar: built-ins they haven't
+// hidden, plus their custom name + URL tools.
+function getVisibleTools() {
+  let hidden, custom;
+  try { hidden = JSON.parse(localStorage.getItem(TOOLS_HIDDEN_KEY) || '[]'); } catch { hidden = []; }
+  try { custom = JSON.parse(localStorage.getItem(TOOLS_CUSTOM_KEY) || '[]'); } catch { custom = []; }
+  const customTools = custom.map(c => ({ name: c.name, url: c.url, action: () => { closeAllSidebars(); openLink(c.url); } }));
+  return getBuiltInTools().concat(customTools).filter(t => !hidden.includes(t.name));
+}
+
+function renderToolsSidebar(container, editMode = false) {
+  container.innerHTML = '';
+
+  const allTools = getBuiltInTools();
 
   let hidden;
   try { hidden = JSON.parse(localStorage.getItem(TOOLS_HIDDEN_KEY) || '[]'); }
@@ -2311,15 +2333,334 @@ function openLink(url) {
 // =====================================================================
 // Clipboard helper
 // =====================================================================
+// Every copy in the popup goes through here, so every copy shows the same
+// "Copied ✓" message with a short preview of what landed on the clipboard.
 async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
+    showToast('Copied \u2713', text, 'success');
     return true;
   } catch (err) {
     console.error('Clipboard write failed:', err);
+    showToast('Could not copy', 'Click into the popup and try again.', 'error');
     return false;
   }
 }
+
+// =====================================================================
+// Toast — short status message at the bottom of the popup
+// =====================================================================
+var toastEl = null;
+var toastTimer = null;
+
+function showToast(message, detail = '', kind = 'success') {
+  if (!toastEl) {
+    toastEl = document.createElement('div');
+    toastEl.id = 'toast';
+    // Screen readers announce the message without moving focus.
+    toastEl.setAttribute('role', 'status');
+    toastEl.setAttribute('aria-live', 'polite');
+    document.body.appendChild(toastEl);
+  }
+  toastEl.textContent = '';
+  toastEl.className = 'toast toast-' + kind;
+
+  const msg = document.createElement('span');
+  msg.className = 'toast-msg';
+  msg.textContent = message;
+  toastEl.appendChild(msg);
+
+  const preview = String(detail || '').replace(/\s+/g, ' ').trim();
+  if (preview) {
+    const d = document.createElement('span');
+    d.className = 'toast-detail';
+    d.textContent = preview.length > 70 ? preview.slice(0, 67) + '\u2026' : preview;
+    toastEl.appendChild(d);
+  }
+
+  // Restart the fade-in even when a toast is already showing.
+  void toastEl.offsetWidth;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), kind === 'error' ? 3500 : 1800);
+}
+
+// =====================================================================
+// Global search — one box for log lines, links, forms, notes and tools
+// =====================================================================
+// Plain `var` with no initial value: run() executes at load time from the
+// top of this file, before this line is reached. `let` would throw there,
+// and `var x = null` would wipe out what run() has just set up.
+var globalSearchWrap, globalSearchInput, globalSearchList;
+var globalSearchResults, globalSearchActive;
+var SEARCH_MAX_RESULTS = 40;
+
+function buildGlobalSearch() {
+  globalSearchResults = [];
+  globalSearchActive = -1;
+  globalSearchWrap = document.createElement('div');
+  globalSearchWrap.id = 'globalSearch';
+  globalSearchWrap.setAttribute('role', 'search');
+
+  globalSearchInput = document.createElement('input');
+  globalSearchInput.id = 'globalSearchInput';
+  globalSearchInput.type = 'search';
+  globalSearchInput.autocomplete = 'off';
+  globalSearchInput.spellcheck = false;
+  globalSearchInput.placeholder = 'Search everything\u2026  (Ctrl+K)';
+  globalSearchInput.setAttribute('aria-label', 'Search log lines, links, forms, notes and tools');
+  globalSearchInput.setAttribute('role', 'combobox');
+  globalSearchInput.setAttribute('aria-autocomplete', 'list');
+  globalSearchInput.setAttribute('aria-expanded', 'false');
+  globalSearchInput.setAttribute('aria-controls', 'globalSearchResults');
+  globalSearchInput.addEventListener('input', () => renderSearchResults(globalSearchInput.value));
+  globalSearchInput.addEventListener('focus', () => {
+    if (globalSearchInput.value.trim()) renderSearchResults(globalSearchInput.value);
+  });
+
+  globalSearchList = document.createElement('div');
+  globalSearchList.id = 'globalSearchResults';
+  globalSearchList.setAttribute('role', 'listbox');
+  globalSearchList.setAttribute('aria-label', 'Search results');
+  globalSearchList.hidden = true;
+
+  globalSearchWrap.appendChild(globalSearchInput);
+  globalSearchWrap.appendChild(globalSearchList);
+  return globalSearchWrap;
+}
+
+function focusGlobalSearch() {
+  if (globalSearchInput) globalSearchInput.focus();
+}
+
+// Lower-case and strip accents, so "a" also finds "ä" and "Ä".
+function normalizeForSearch(str) {
+  return String(str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+// Everything the search can find. Read fresh on every keystroke, so it
+// always matches what the sidebars show (including the user's own entries).
+function collectSearchItems() {
+  const items = [];
+  const add = (type, title, sub, verb, run) => {
+    if (title) items.push({ type, title: String(title), sub: String(sub || ''), verb, run });
+  };
+
+  getLogEntries().forEach(([shortLabel, fullMessage]) =>
+    add('Log line', shortLabel, fullMessage, 'copy', () => copyText(buildLogLine(fullMessage))));
+  getQuickCopy().forEach(({ label, text }) =>
+    add('Quick copy', label, text, 'copy', () => copyText(text)));
+  getNotes().forEach((note) =>
+    add('Note', note.title, note.text, 'copy', () => copyText(note.text)));
+  getFormulasLinks().forEach((item) => {
+    const where = [formulaGroupOf(item), formulaSubgroupOf(item)].filter(Boolean).join(' \u203a ');
+    add('Formulas', item.name, where, 'open', () => openLink(item.url));
+  });
+  getLinks().forEach(({ name, url }) => add('Link', name, '', 'open', () => openLink(url)));
+  getWhitelabelLinks().forEach(({ name, url }) => add('Whitelabel', name, '', 'open', () => openLink(url)));
+  getHandbookLinks().forEach(({ name, url }) => add('Hand-book', name, '', 'open', () => openLink(url)));
+  getVisibleTools().forEach((tool) => add('Tool', tool.name, '', 'open', tool.action));
+
+  return items;
+}
+
+function renderSearchResults(query) {
+  const terms = normalizeForSearch(query).split(/\s+/).filter(Boolean);
+  globalSearchList.innerHTML = '';
+  globalSearchActive = -1;
+  globalSearchInput.removeAttribute('aria-activedescendant');
+
+  if (!terms.length) { closeSearchResults(); return; }
+  closeAllSidebars();
+
+  // Every word has to appear somewhere; hits in the name rank above hits
+  // in the text, and names that start with the first word rank highest.
+  globalSearchResults = collectSearchItems()
+    .map((item) => {
+      const title = normalizeForSearch(item.title);
+      const all = title + ' ' + normalizeForSearch(item.sub) + ' ' + normalizeForSearch(item.type);
+      if (!terms.every((t) => all.includes(t))) return null;
+      let score = 0;
+      if (title.startsWith(terms[0])) score += 4;
+      terms.forEach((t) => { if (title.includes(t)) score += 2; });
+      return { item, score };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, SEARCH_MAX_RESULTS)
+    .map((r) => r.item);
+
+  if (!globalSearchResults.length) {
+    const empty = document.createElement('div');
+    empty.className = 'search-empty';
+    empty.textContent = `No matches for \u201c${query.trim()}\u201d`;
+    globalSearchList.appendChild(empty);
+  }
+
+  globalSearchResults.forEach((item, idx) => {
+    const row = document.createElement('div');
+    row.className = 'search-result';
+    row.id = 'search-result-' + idx;
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', 'false');
+
+    const top = document.createElement('div');
+    top.className = 'search-result-top';
+    const badge = document.createElement('span');
+    badge.className = 'search-badge search-badge-' + normalizeForSearch(item.type).replace(/[^a-z]+/g, '-');
+    badge.textContent = item.type;
+    const title = document.createElement('span');
+    title.className = 'search-result-title';
+    title.textContent = item.title;
+    const verb = document.createElement('span');
+    verb.className = 'search-result-verb';
+    verb.textContent = item.verb === 'copy' ? 'Copy' : 'Open';
+    top.appendChild(badge);
+    top.appendChild(title);
+    top.appendChild(verb);
+    row.appendChild(top);
+
+    if (item.sub) {
+      const sub = document.createElement('div');
+      sub.className = 'search-result-sub';
+      sub.textContent = item.sub;
+      row.appendChild(sub);
+    }
+
+    row.addEventListener('mousemove', () => setSearchActive(idx, false));
+    row.addEventListener('click', (e) => {
+      // Keep the document click handler from closing a sidebar the tool
+      // has just opened (ABC, for example).
+      e.stopPropagation();
+      runSearchResult(idx);
+    });
+    globalSearchList.appendChild(row);
+  });
+
+  globalSearchList.hidden = false;
+  globalSearchInput.setAttribute('aria-expanded', 'true');
+  if (globalSearchResults.length) setSearchActive(0, false);
+}
+
+function setSearchActive(idx, scroll = true) {
+  const rows = globalSearchList.querySelectorAll('.search-result');
+  if (!rows.length) return;
+  idx = (idx + rows.length) % rows.length;
+  rows.forEach((r, i) => {
+    const on = i === idx;
+    r.classList.toggle('active', on);
+    r.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  globalSearchActive = idx;
+  globalSearchInput.setAttribute('aria-activedescendant', rows[idx].id);
+  if (scroll) rows[idx].scrollIntoView({ block: 'nearest' });
+}
+
+function runSearchResult(idx) {
+  const item = globalSearchResults[idx];
+  if (!item) return;
+  // Copy results keep the query, so several lines can be copied in a row.
+  // Open results clear it, because the view changes anyway.
+  if (item.verb === 'open') {
+    globalSearchInput.value = '';
+    closeSearchResults();
+  }
+  item.run();
+}
+
+function closeSearchResults() {
+  if (!globalSearchList) return;
+  globalSearchList.hidden = true;
+  globalSearchList.innerHTML = '';
+  globalSearchResults = [];
+  globalSearchActive = -1;
+  globalSearchInput.setAttribute('aria-expanded', 'false');
+  globalSearchInput.removeAttribute('aria-activedescendant');
+}
+
+// Close the result list on a click anywhere else.
+document.addEventListener('click', (event) => {
+  if (globalSearchWrap && !globalSearchWrap.contains(event.target)) closeSearchResults();
+});
+
+// =====================================================================
+// Keyboard handling and accessibility helpers
+// =====================================================================
+// Registered on document in the capture phase so it runs before the
+// Enter-to-submit handler on #contact — otherwise Enter in the search box
+// would rebuild the popup.
+document.addEventListener('keydown', (e) => {
+  const target = e.target;
+
+  // Ctrl+K (or Cmd+K), or "/" outside a text field: jump to search.
+  const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+  if (globalSearchInput && (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') || (e.key === '/' && !typing))) {
+    e.preventDefault();
+    globalSearchInput.focus();
+    globalSearchInput.select();
+    return;
+  }
+
+  if (target === globalSearchInput) {
+    const open = !globalSearchList.hidden && globalSearchResults.length > 0;
+    if (e.key === 'ArrowDown' && open) { e.preventDefault(); setSearchActive(globalSearchActive + 1); }
+    else if (e.key === 'ArrowUp' && open) { e.preventDefault(); setSearchActive(globalSearchActive - 1); }
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (open) runSearchResult(globalSearchActive < 0 ? 0 : globalSearchActive);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      if (globalSearchInput.value) { globalSearchInput.value = ''; closeSearchResults(); }
+      else globalSearchInput.blur();
+    }
+    return;
+  }
+
+  // Escape closes any open menu.
+  if (e.key === 'Escape') { closeAllSidebars(); return; }
+
+  // Enter / Space on a clickable non-button element acts like a click.
+  if ((e.key === 'Enter' || e.key === ' ') && target && target.getAttribute &&
+      target.getAttribute('role') === 'button' && target.tagName !== 'BUTTON') {
+    e.preventDefault();
+    target.click();
+  }
+}, true);
+
+// Many clickable rows are <div>/<span> elements. Give them a button role and
+// a tab stop, give icon-only buttons (×, ✏, +) a spoken name, and give inputs
+// that only have a placeholder a label. A MutationObserver covers sidebars
+// and forms that are built later.
+const A11Y_CLICKABLE = [
+  '.item', '.dateUnit', '.link-element-label', '#linksAddBtn', '.notes-item-title',
+  '.formulas-group-row', '.formulas-back', '.calcToggle', '.textCompare-opt', '#version-relax',
+  '#calculate',
+].join(',');
+
+function enhanceA11y(root) {
+  if (!root || !root.querySelectorAll) return;
+  const all = [root, ...root.querySelectorAll('*')];
+  all.forEach((el) => {
+    if (!(el instanceof HTMLElement)) return;
+    if (el.matches(A11Y_CLICKABLE) && el.tagName !== 'BUTTON' && el.tagName !== 'A') {
+      if (!el.hasAttribute('role')) el.setAttribute('role', 'button');
+      if (!el.hasAttribute('tabindex')) el.tabIndex = 0;
+    }
+    if (el.tagName === 'BUTTON' && el.title && !el.hasAttribute('aria-label')) {
+      el.setAttribute('aria-label', el.title);
+    }
+    if (el.id === 'linksAddBtn' && !el.hasAttribute('aria-label')) el.setAttribute('aria-label', 'Add link');
+    if ((el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.placeholder &&
+        !el.hasAttribute('aria-label') && !(el.labels && el.labels.length)) {
+      el.setAttribute('aria-label', el.placeholder);
+    }
+  });
+}
+
+new MutationObserver((mutations) => {
+  mutations.forEach((m) => m.addedNodes.forEach((n) => enhanceA11y(n)));
+}).observe(document.body, { childList: true, subtree: true });
+enhanceA11y(document.body);
 
 // =====================================================================
 // Date utilities
