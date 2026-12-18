@@ -2927,7 +2927,7 @@ function openToolPanel(key) {
     body.appendChild(buildSettingsBody());
   } else if (key === 'notes') {
     notesPanelBody = body;
-    notesView = { lib: null, folder: null, query: '' };
+    notesView = { lib: null, folder: null };
     renderNotesPanel();
   }
 
@@ -3222,7 +3222,7 @@ function makeHelpButton(toolName, helpEl) {
 // Both have a library and an optional folder. Own texts without a library
 // go to "My texts"; team texts without one go to "General".
 var notesPanelBody, notesContentEl;
-var notesView = { lib: null, folder: null, query: '' };
+var notesView = { lib: null, folder: null };
 const TEXT_LIBRARY_KEY = 'logger_text_library';
 const MY_LIBRARY = 'My texts';
 const TEAM_DEFAULT_LIBRARY = 'General';
@@ -3266,18 +3266,8 @@ function renderNotesPanel() {
   if (!root) return;
   root.innerHTML = '';
 
-  const searchWrap = document.createElement('label');
-  searchWrap.className = 'notes-search';
-  searchWrap.appendChild(svgIcon('search', 16));
-  const search = document.createElement('input');
-  search.type = 'search';
-  search.placeholder = 'Search quick copy and texts\u2026';
-  search.setAttribute('aria-label', 'Search quick copy and texts');
-  search.value = notesView.query;
-  search.addEventListener('input', () => { notesView.query = search.value; renderNotesContent(); });
-  searchWrap.appendChild(search);
-  root.appendChild(searchWrap);
-
+  // No search box here: "Search everything" at the top already finds
+  // quick-copy texts and every library text.
   notesContentEl = document.createElement('div');
   notesContentEl.className = 'notes-content';
   root.appendChild(notesContentEl);
@@ -3291,31 +3281,6 @@ function renderNotesContent() {
   closeNoteForm();
   const texts = getAllTexts();
 
-  // ── Search results ──
-  const terms = normalizeForSearch(notesView.query).split(/\s+/).filter(Boolean);
-  if (terms.length) {
-    const hit = (...parts) => {
-      const all = normalizeForSearch(parts.join(' '));
-      return terms.every((t) => all.includes(t));
-    };
-    const quick = getQuickCopy().map((q, idx) => ({ q, idx })).filter(({ q }) => hit(q.label, q.text));
-    const found = texts.filter((t) => hit(t.title, t.text, t.library, t.folder));
-    if (quick.length) {
-      root.appendChild(makeSectionHead('Quick copy'));
-      const wrap = document.createElement('div');
-      wrap.className = 'qc-chips';
-      quick.forEach(({ q, idx }) => wrap.appendChild(makeQuickChip(q, idx)));
-      root.appendChild(wrap);
-    }
-    if (found.length) {
-      root.appendChild(makeSectionHead('Texts'));
-      found.forEach((t) => root.appendChild(makeTextRow(t, true)));
-    }
-    if (!quick.length && !found.length) {
-      root.appendChild(notesEmpty(`No matches for \u201c${notesView.query.trim()}\u201d`));
-    }
-    return;
-  }
 
   // ── Inside a library (and maybe a folder) ──
   if (notesView.lib) {
@@ -3360,7 +3325,6 @@ function renderNotesContent() {
   const newBtn = makePill('plus', 'New', 'Add a longer text');
   const libHead = makeSectionHead('Libraries', newBtn);
   root.appendChild(libHead);
-  root.appendChild(notesHint('Longer texts and emails. Team libraries come with Update Info.'));
   newBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     openTextForm(libHead, null, { library: MY_LIBRARY, folder: '' });
@@ -3395,12 +3359,6 @@ function notesEmpty(text) {
   return d;
 }
 
-function notesHint(text) {
-  const d = document.createElement('div');
-  d.className = 'notes-hint';
-  d.textContent = text;
-  return d;
-}
 
 function makePill(icon, label, title) {
   const b = document.createElement('button');
@@ -3436,12 +3394,11 @@ function renderQuickCopySection(root) {
   const add = makePill('plus', 'Add', 'Add a quick-copy text');
   const head = makeSectionHead('Quick copy', add);
   root.appendChild(head);
-  root.appendChild(notesHint('Short texts you use all the time. One click copies.'));
   const wrap = document.createElement('div');
-  wrap.className = 'qc-chips';
+  wrap.className = 'qc-chips qc-grid';
   const items = getQuickCopy();
   items.forEach((q, idx) => wrap.appendChild(makeQuickChip(q, idx)));
-  if (!items.length) wrap.appendChild(notesEmpty('No quick-copy texts yet'));
+  if (!items.length) wrap.appendChild(notesEmpty('No quick-copy texts yet. Add short texts you use all the time.'));
   root.appendChild(wrap);
 
   add.addEventListener('click', (e) => {
@@ -3623,7 +3580,6 @@ function openTextForm(anchor, idx, values) {
     const notes = getNotes();
     if (idx == null) notes.push(entry); else notes[idx] = entry;
     saveNotes(notes);
-    notesView.query = '';
     notesView.lib = library;
     notesView.folder = v.folder || null;
     renderNotesPanel();

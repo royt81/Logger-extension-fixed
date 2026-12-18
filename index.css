@@ -2576,3 +2576,57 @@ body {
 .entry-input:focus { outline: none; border-color: var(--focus-ring); }
 .entry-area { resize: vertical; line-height: 1.45; min-height: 70px; }
 .qc-chips > .entry-form { flex-basis: 100%; }
+
+/* ===== Notes, compact (v1.6.1) =====
+   Quick copy as a two-column grid of small tiles instead of round chips,
+   and tighter rows for libraries and texts. */
+.qc-chips.qc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 0;
+}
+.qc-grid > .entry-form,
+.qc-grid > .notes-empty { grid-column: 1 / -1; }
+.qc-grid .notes-item.qc-chip {
+  position: relative;
+  min-height: 32px;
+  padding: 0 8px;
+  gap: 5px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--inner);
+}
+.qc-grid .qc-chip .notes-item-title {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Edit / delete sit inside the tile's right end, on top of the label,
+   so the tile never changes size. */
+.qc-grid .qc-chip .notes-edit-btn,
+.qc-grid .qc-chip .notes-delete-btn {
+  top: 50%;
+  margin-top: -11px;
+  border-radius: 6px;
+  box-shadow: none;
+}
+.qc-grid .qc-chip .notes-edit-btn   { right: 30px; }
+.qc-grid .qc-chip .notes-delete-btn { right: 5px; }
+
+.notes-content { gap: 2px; }
+.notes-content .section-head { padding: 8px 2px 4px; }
+.notes-content .section-head:first-child { padding-top: 0; }
+.notes-nav { padding: 7px 8px; gap: 8px; border-radius: 8px; }
+.notes-nav-name { font-size: 13px; }
+.notes-back { padding: 4px 6px; }
+.text-row { border-radius: 8px; }
+.text-row-main { padding: 6px 8px; gap: 1px; }
+.text-row-title { font-size: 13px; }
+.text-row-btn { width: 26px; height: 26px; }
+.notes-legend { margin-top: 4px; padding: 6px 2px 0; font-size: 11px; }
