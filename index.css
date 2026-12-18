@@ -2635,3 +2635,22 @@ body {
 .entry-choice { display: flex; flex-direction: column; gap: 6px; }
 .entry-choice input[hidden] { display: none; }
 .entry-select { cursor: pointer; }
+
+/* ===== Log lines: edit mode ===== */
+.section-right { display: inline-flex; align-items: center; gap: 8px; }
+.item-text .own-star { display: inline-flex; margin-left: 6px; vertical-align: -1px; color: var(--star); }
+#eventList.editing .item { cursor: default; }
+#eventList.editing .item:hover { background: transparent; }
+.log-edit-hint { padding: 0 8px 6px; font-size: 12px; line-height: 1.4; color: var(--txt3); }
+.log-edit-hint .own-star { color: var(--star); vertical-align: -1px; }
+.log-add-btn {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  width: 100%; height: 36px; margin-top: 4px;
+  border: 1px dashed var(--line2); border-radius: 10px;
+  background: transparent; color: var(--txt2);
+  font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.log-add-btn * { color: inherit; }
+.log-add-btn:hover { background: var(--inner); }
+#eventList > .entry-form { margin: 4px 0; }
+.settings-btn-wide { width: 100%; }

@@ -498,13 +498,38 @@ function buildLogList() {
   const workerInitials = nameInput.value.toUpperCase();
   eventList.innerHTML = '';
 
+  const right = document.createElement('span');
+  right.className = 'section-right';
   const meta = document.createElement('span');
   meta.className = 'section-meta';
   meta.textContent = `${dateToday} \u00b7 ${workerInitials}`;
-  eventList.appendChild(makeSectionHead('Log lines', meta));
+  const editBtn = makePill(logEditMode ? 'check' : 'pen', logEditMode ? 'Done' : 'Edit',
+    logEditMode ? 'Finish editing' : 'Add, edit or remove log lines');
+  editBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    logEditMode = !logEditMode;
+    closeNoteForm();
+    buildLogList();
+  });
+  right.appendChild(meta);
+  right.appendChild(editBtn);
+  const head = makeSectionHead('Log lines', right);
+  eventList.appendChild(head);
+  eventList.classList.toggle('editing', logEditMode);
+
+  if (logEditMode) {
+    const hint = document.createElement('div');
+    hint.className = 'log-edit-hint';
+    const star = svgIcon('star', 12);
+    star.classList.add('own-star');
+    hint.appendChild(star);
+    hint.appendChild(document.createTextNode(
+      ' = your own line, kept when the team list is updated. Changes to team lines last until the next Update Info.'));
+    eventList.appendChild(hint);
+  }
 
   getLogEntries().forEach((entry, i) => {
-    const [shortLabel, fullMessage] = entry;
+    const [shortLabel, fullMessage, own] = entry;
     const item = document.createElement('div');
     item.className = `item ${i % 2 === 0 ? 'item-even' : 'item-odd'}`;
     item.title = buildLogLine(fullMessage);
@@ -513,16 +538,87 @@ function buildLogList() {
     // An entry with no label copies just the date and initials.
     text.textContent = shortLabel || `${dateToday} ${workerInitials}:`;
     if (!shortLabel) text.classList.add('item-text-plain');
-    const state = document.createElement('span');
-    state.className = 'item-state';
-    state.appendChild(svgIcon('copy', 16));
+    if (own === true) {
+      const star = svgIcon('star', 12);
+      star.classList.add('own-star');
+      star.title = 'Added by you';
+      text.appendChild(star);
+    }
     item.appendChild(text);
-    item.appendChild(state);
-    item.addEventListener('click', async () => {
-      if (await copyText(buildLogLine(fullMessage))) flashCopied(item, state);
-    });
+
+    if (logEditMode) {
+      const edit = document.createElement('button');
+      edit.className = 'text-row-btn';
+      edit.title = 'Edit this log line';
+      edit.appendChild(svgIcon('pen', 14));
+      edit.addEventListener('click', (e) => {
+        e.stopPropagation();
+        showNoteForm(makeLogForm({ label: shortLabel, text: fullMessage }, (v) => {
+          const list = getLogEntries();
+          list[i] = own === true ? [v.label, v.text, true] : [v.label, v.text];
+          saveLogEntries(list);
+        }), item);
+      });
+      const del = document.createElement('button');
+      del.className = 'text-row-btn danger';
+      del.title = 'Remove this log line';
+      del.appendChild(svgIcon('x', 14));
+      del.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!confirm(`Remove the log line \u201c${shortLabel || '(date and initials only)'}\u201d?`)) return;
+        const list = getLogEntries();
+        list.splice(i, 1);
+        saveLogEntries(list);
+      });
+      item.appendChild(edit);
+      item.appendChild(del);
+    } else {
+      const state = document.createElement('span');
+      state.className = 'item-state';
+      state.appendChild(svgIcon('copy', 16));
+      item.appendChild(state);
+      item.addEventListener('click', async () => {
+        if (await copyText(buildLogLine(fullMessage))) flashCopied(item, state);
+      });
+    }
     eventList.appendChild(item);
   });
+
+  if (logEditMode) {
+    const add = document.createElement('button');
+    add.className = 'log-add-btn';
+    add.appendChild(svgIcon('plus', 15));
+    add.appendChild(document.createTextNode('Add log line'));
+    add.addEventListener('click', (e) => {
+      e.stopPropagation();
+      showNoteForm(makeLogForm({}, (v) => {
+        const list = getLogEntries();
+        // true marks it as yours, so Update Info keeps it
+        list.push([v.label, v.text, true]);
+        saveLogEntries(list);
+      }), add);
+    });
+    eventList.appendChild(add);
+  }
+}
+
+// Edit mode for the log lines (the Edit / Done button in the card).
+var logEditMode = false;
+
+function makeLogForm(values, apply) {
+  return makeEntryForm([
+    { key: 'label', placeholder: 'Short label shown in the list (e.g. WP E01)' },
+    { key: 'text',  placeholder: 'Full message that gets copied after date and initials', area: 3 },
+  ], values, (v) => {
+    if (!v.text) return 'text';
+    apply(v);
+    buildLogList();
+  });
+}
+
+function saveLogEntries(list) {
+  localStorage.setItem(LOGENTRIES_KEY, JSON.stringify(list));
+  buildLogList();
 }
 
 // The full line that goes to the clipboard for a log entry.
@@ -2581,6 +2677,16 @@ function handleUpdateInfoSubmit() {
   applyUpdateInfo(parsed, foundKeys);
 }
 
+// The user's own log lines ([label, message, true]) that are not already in
+// the incoming team list.
+function keepOwnLogEntries(incoming) {
+  let stored;
+  try { stored = JSON.parse(localStorage.getItem(LOGENTRIES_KEY) || '[]'); } catch { stored = []; }
+  const seen = new Set((incoming || []).map((e) => JSON.stringify([e[0], e[1]])));
+  return (Array.isArray(stored) ? stored : [])
+    .filter((e) => Array.isArray(e) && e[2] === true && !seen.has(JSON.stringify([e[0], e[1]])));
+}
+
 function isValidForKey(key, value) {
   return UPDATE_INFO_SCHEMA[key].mode === 'string' ? typeof value === 'string' : Array.isArray(value);
 }
@@ -2634,6 +2740,12 @@ function applyUpdateInfo(parsed, foundKeys) {
       const merged = LoggerMerge.mergeWithCustom(storageKey, toStore, mode, updateDefaultsFor(key));
       toStore = merged.items;
       keptCustom += merged.kept;
+    }
+    // Log lines the user added themselves end in `true`; keep those too.
+    if (key === 'logEntries') {
+      const own = keepOwnLogEntries(toStore);
+      toStore = toStore.concat(own);
+      keptCustom += own.length;
     }
 
     localStorage.setItem(storageKey, JSON.stringify(toStore));
@@ -3097,6 +3209,16 @@ function buildSettingsBody() {
   dataBox.appendChild(dataRow);
   dataBox.appendChild(fileInput);
   dataBox.appendChild(settingsNote('Saves everything in the Logger (lists, links, notes, settings) to a file. Restore loads such a file again, e.g. after clearing the browser.'));
+
+  // Export JSON — the Update Info / Mnemosyne format
+  const exportBox = settingsGroup(wrap, 'Export');
+  const exportBtn = document.createElement('button');
+  exportBtn.className = 'settings-btn settings-btn-wide';
+  exportBtn.appendChild(svgIcon('download', 16));
+  exportBtn.appendChild(document.createTextNode('Export JSON'));
+  exportBtn.addEventListener('click', (e) => { e.stopPropagation(); exportJson(); });
+  exportBox.appendChild(exportBtn);
+  exportBox.appendChild(settingsNote('All current lists plus your own log lines, quick-copy texts and notes, in the same format as Mnemosyne and Update Info. Load the file in Mnemosyne to share it with the team.'));
 
   return wrap;
 }
@@ -3715,4 +3837,55 @@ function showNoteForm(form, anchor) {
   anchor.after(form);
   const first = form.querySelector('input, textarea');
   if (first) first.focus();
+}
+
+
+// =====================================================================
+// Export JSON — Update Info / Mnemosyne format
+// =====================================================================
+// Same keys and tuple shapes Mnemosyne writes, so the file can be loaded
+// there (Import → upload file) or pasted into Update Info. Your own entries
+// are included as normal entries; links are plain URLs.
+function buildExportObject() {
+  const pairs = (list) => (list || []).map(({ name, url }) => [url || '', name || '']);
+  let customTools;
+  try { customTools = JSON.parse(localStorage.getItem(TOOLS_CUSTOM_KEY) || '[]'); } catch { customTools = []; }
+  return {
+    logCode: getLogCode() || '',
+    logEntries: getLogEntries().map((e) => [e[0] || '', e[1] || '']),
+    linkList: pairs(getLinks()),
+    whitelabelLinks: pairs(getWhitelabelLinks()),
+    handbookLinks: pairs(getHandbookLinks()),
+    formulasLinks: getFormulasLinks().map((f) => {
+      const row = [f.url || '', f.name || ''];
+      if (f.group) { row.push(f.group); if (f.subgroup) row.push(f.subgroup); }
+      return row;
+    }),
+    copyPasteMenu: getQuickCopy().map((q) => [q.label || '', q.text || '']),
+    textLibrary: getAllTexts().map((t) => {
+      const row = [t.title, t.text, t.library];
+      if (t.folder) row.push(t.folder);
+      return row;
+    }),
+    customTools: pairs(customTools),
+  };
+}
+
+function exportJson() {
+  const d = new Date();
+  const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  saveJsonFile(buildExportObject(), `logger-data-${stamp}.json`);
+  showToast('JSON exported', `logger-data-${stamp}.json`, 'success');
+}
+
+function saveJsonFile(obj, filename) {
+  const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

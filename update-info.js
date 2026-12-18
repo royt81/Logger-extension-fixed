@@ -289,6 +289,17 @@ function applyUpdate() {
       keptCustom += merged.kept;
     }
 
+    // Log lines the user added in the popup end in `true`; keep those too.
+    if (key === 'logEntries') {
+      let stored;
+      try { stored = JSON.parse(localStorage.getItem(storageKey) || '[]'); } catch { stored = []; }
+      const seen = new Set(toStore.map((e) => JSON.stringify([e[0], e[1]])));
+      const own = (Array.isArray(stored) ? stored : [])
+        .filter((e) => Array.isArray(e) && e[2] === true && !seen.has(JSON.stringify([e[0], e[1]])));
+      toStore = toStore.concat(own);
+      keptCustom += own.length;
+    }
+
     localStorage.setItem(storageKey, JSON.stringify(toStore));
   });
 
