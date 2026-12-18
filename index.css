@@ -2630,3 +2630,8 @@ body {
 .text-row-title { font-size: 13px; }
 .text-row-btn { width: 26px; height: 26px; }
 .notes-legend { margin-top: 4px; padding: 6px 2px 0; font-size: 11px; }
+
+/* Library dropdown in the text form */
+.entry-choice { display: flex; flex-direction: column; gap: 6px; }
+.entry-choice input[hidden] { display: none; }
+.entry-select { cursor: pointer; }

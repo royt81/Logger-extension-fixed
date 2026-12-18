@@ -3562,7 +3562,7 @@ function openTextForm(anchor, idx, values) {
   const libs = libraryNames(texts);
   const form = makeEntryForm([
     { key: 'title',   placeholder: 'Title' },
-    { key: 'library', placeholder: 'Library', list: libs },
+    { key: 'library', placeholder: 'Library', choices: libs, newLabel: '+ New library\u2026' },
     { key: 'folder',  placeholder: 'Folder (optional)',
       list: () => [...new Set(texts.filter((t) => t.library === (form._get('library') || MY_LIBRARY) && t.folder).map((t) => t.folder))] },
     { key: 'text',    placeholder: 'Text (emails and long answers welcome)', area: 9 },
@@ -3595,6 +3595,52 @@ function makeEntryForm(fields, values, onSave) {
   form.className = 'entry-form';
   const inputs = {};
   fields.forEach((f) => {
+    // A dropdown of existing values, plus a "new" entry that reveals a text
+    // field. (A text field with suggestions only offers what matches what is
+    // already typed, so a pre-filled value hid every other choice.)
+    if (f.choices) {
+      const wrap = document.createElement('div');
+      wrap.className = 'entry-choice';
+      const sel = document.createElement('select');
+      sel.className = 'entry-input entry-select';
+      sel.setAttribute('aria-label', f.placeholder);
+      const current = values[f.key] || '';
+      const opts = f.choices.slice();
+      if (current && !opts.includes(current)) opts.push(current);
+      opts.forEach((v) => {
+        const o = document.createElement('option');
+        o.value = v;
+        o.textContent = v;
+        sel.appendChild(o);
+      });
+      const NEW = '\u0000new';
+      const oNew = document.createElement('option');
+      oNew.value = NEW;
+      oNew.textContent = f.newLabel || '+ New\u2026';
+      sel.appendChild(oNew);
+      sel.value = current || opts[0] || NEW;
+      const custom = document.createElement('input');
+      custom.type = 'text';
+      custom.className = 'entry-input';
+      custom.placeholder = 'Name of the new ' + f.placeholder.toLowerCase();
+      custom.setAttribute('aria-label', custom.placeholder);
+      custom.hidden = sel.value !== NEW;
+      sel.addEventListener('change', () => {
+        custom.hidden = sel.value !== NEW;
+        if (!custom.hidden) custom.focus();
+      });
+      custom.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); save(); }
+      });
+      wrap.appendChild(sel);
+      wrap.appendChild(custom);
+      form.appendChild(wrap);
+      inputs[f.key] = {
+        get value() { return sel.value === NEW ? custom.value : sel.value; },
+        focus() { (sel.value === NEW ? custom : sel).focus(); },
+      };
+      return;
+    }
     let el;
     if (f.area) {
       el = document.createElement('textarea');
