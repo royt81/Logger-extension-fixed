@@ -31,6 +31,9 @@ let formulasOpenGroup = null;
 let formulasOpenSubgroup = null;
 let formulasFilter = '';
 
+// Notes menu: the folder of longer texts currently open (null = top level).
+let notesOpenFolder = null;
+
 // Note add-form element (lives in main content, below #oldDate).
 let noteFormEl = null;
 
@@ -48,6 +51,17 @@ const LOGENTRIES_KEY      = 'logger_logentries';
 const PHONETIC_KEY        = 'logger_phonetic';
 const LOGCODE_KEY         = 'logger_log_code'; // set by update-info.html (SCHEMA.logCode)
 const DATA_UPDATED_KEY    = 'logger_data_updated_at'; // set by update-info.html
+const THEME_KEY           = 'logger_theme';      // 'blue' | 'warm' | 'dark'
+const TEXT_SIZE_KEY       = 'logger_text_size';  // 'small' | 'normal' | 'large'
+
+// Theme and text size live on <html> as data attributes; index.css does
+// the rest. Applied first so the popup never flashes the wrong colours.
+applyDisplaySettings();
+function applyDisplaySettings() {
+  const root = document.documentElement;
+  root.dataset.theme = localStorage.getItem(THEME_KEY) || 'blue';
+  root.dataset.size  = localStorage.getItem(TEXT_SIZE_KEY) || 'normal';
+}
 
 // Update Info schema — data structure and validation
 const UPDATE_INFO_SCHEMA = {
@@ -215,11 +229,13 @@ function buildSections() {
   const topBar = document.createElement('div');
   topBar.id = 'topBar';
 
-  topBar.appendChild(makeTopBarButton('Whitelabel', toggleWhitelabelSidebar));
-  topBar.appendChild(makeTopBarButton('Hand-book',  toggleHandbookSidebar));
-  topBar.appendChild(makeTopBarButton('Formulas',   toggleFormulasSidebar));
-  topBar.appendChild(makeTopBarButton('Notes',      toggleNotesSidebar));
-  topBar.appendChild(makeTopBarButton('Tools',      toggleToolsSidebar));
+  topBar.setAttribute('role', 'navigation');
+  topBar.setAttribute('aria-label', 'Sections');
+  topBar.appendChild(makeTopBarButton('Whitelabel', toggleWhitelabelSidebar, 'tag'));
+  topBar.appendChild(makeTopBarButton('Hand-book',  toggleHandbookSidebar,   'book'));
+  topBar.appendChild(makeTopBarButton('Formulas',   toggleFormulasSidebar,   'form'));
+  topBar.appendChild(makeTopBarButton('Notes',      toggleNotesSidebar,      'note'));
+  topBar.appendChild(makeTopBarButton('Tools',      toggleToolsSidebar,      'tool'));
 
   // Main content column
   const mainSideContact = document.createElement('div');
@@ -238,16 +254,19 @@ function buildSections() {
   const shortcutsTable = document.createElement('div');
   shortcutsTable.id = 'shortcutsTable';
 
-  const linksAddBtn = document.createElement('div');
+  const linksAddBtn = document.createElement('button');
   linksAddBtn.id = 'linksAddBtn';
-  linksAddBtn.innerText = '+';
+  linksAddBtn.className = 'pill-btn';
+  linksAddBtn.title = 'Add link';
+  linksAddBtn.appendChild(svgIcon('plus', 14));
+  linksAddBtn.appendChild(document.createTextNode('Add'));
   linksAddBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     openLinkForm();
   });
 
+  shortcutsWrapper.appendChild(makeSectionHead('Links', linksAddBtn));
   shortcutsWrapper.appendChild(shortcutsTable);
-  shortcutsWrapper.appendChild(linksAddBtn);
 
   const mpCalculator = document.createElement('div');
   mpCalculator.id = 'MPCalculator';
@@ -266,20 +285,36 @@ function buildSections() {
   mainSideContact.appendChild(textCompare);
   mainSideContact.appendChild(ibanPanel);
 
+  // Any rebuild (new initials, Update Info) starts back on the main view.
+  toolPanelEl = null;
+  toolPanelKey = null;
+
+  contact.appendChild(buildAppHeader());
   contact.appendChild(topBar);
   contact.appendChild(buildGlobalSearch());
   contact.appendChild(mainSideContact);
+  requestAnimationFrame(updateMenuTop);
 }
 
-function makeTopBarButton(label, onClick) {
+// Menus open just under the section bar, wherever that ends up.
+function updateMenuTop() {
+  const bar = document.getElementById('topBar');
+  if (bar) contact.style.setProperty('--menu-top', (bar.offsetTop + bar.offsetHeight + 6) + 'px');
+}
+
+function makeTopBarButton(label, onClick, icon) {
   const btn = document.createElement('button');
   btn.className = 'topBarButton';
+  btn.dataset.section = label;
+  btn.setAttribute('aria-pressed', 'false');
+  if (icon) btn.appendChild(svgIcon(icon, 18));
   const span = document.createElement('span');
   span.innerText = label;
   btn.appendChild(span);
   btn.addEventListener('click', (event) => {
     event.stopPropagation();
     onClick();
+    syncHeaderState();
   });
   return btn;
 }
@@ -295,17 +330,25 @@ function buildDateShortcuts() {
   const oldDate = document.getElementById('oldDate');
   oldDate.innerHTML = '';
 
-  oldDate.appendChild(makeDateUnit(`6 weeks: ${formatDateDE(sixWeeksAgo)}`,        sixWeeksAgo));
-  oldDate.appendChild(makeDateUnit(`+5 workdays: ${formatDateDE(fiveWorkDaysLater)}`, fiveWorkDaysLater));
-  oldDate.appendChild(makeDateUnit(`+3 workdays: ${formatDateDE(threeWorkDaysLater)}`, threeWorkDaysLater));
+  oldDate.appendChild(makeDateUnit('6 weeks',     sixWeeksAgo));
+  oldDate.appendChild(makeDateUnit('+5 workdays', fiveWorkDaysLater));
+  oldDate.appendChild(makeDateUnit('+3 workdays', threeWorkDaysLater));
 
   buildWorkDayCalculator();
 }
 
-function makeDateUnit(text, date) {
+function makeDateUnit(label, date) {
   const el = document.createElement('div');
   el.className = 'dateUnit';
-  el.innerText = text;
+  el.title = 'Copy ' + formatDateDE(date);
+  const l = document.createElement('span');
+  l.className = 'dateUnit-label';
+  l.textContent = label;
+  const d = document.createElement('span');
+  d.className = 'dateUnit-date';
+  d.textContent = formatDateDE(date);
+  el.appendChild(l);
+  el.appendChild(d);
   el.addEventListener('click', () => copyText(formatDateDE(date)));
   return el;
 }
@@ -456,46 +499,31 @@ function buildLogList() {
   const workerInitials = nameInput.value.toUpperCase();
   eventList.innerHTML = '';
 
+  const meta = document.createElement('span');
+  meta.className = 'section-meta';
+  meta.textContent = `${dateToday} \u00b7 ${workerInitials}`;
+  eventList.appendChild(makeSectionHead('Log lines', meta));
+
   getLogEntries().forEach((entry, i) => {
     const [shortLabel, fullMessage] = entry;
     const item = document.createElement('div');
     item.className = `item ${i % 2 === 0 ? 'item-even' : 'item-odd'}`;
-    item.innerText = `${dateToday} ${workerInitials}: ${shortLabel}`;
-    item.addEventListener('click', () => copyText(buildLogLine(fullMessage)));
+    item.title = buildLogLine(fullMessage);
+    const text = document.createElement('span');
+    text.className = 'item-text';
+    // An entry with no label copies just the date and initials.
+    text.textContent = shortLabel || `${dateToday} ${workerInitials}:`;
+    if (!shortLabel) text.classList.add('item-text-plain');
+    const state = document.createElement('span');
+    state.className = 'item-state';
+    state.appendChild(svgIcon('copy', 16));
+    item.appendChild(text);
+    item.appendChild(state);
+    item.addEventListener('click', async () => {
+      if (await copyText(buildLogLine(fullMessage))) flashCopied(item, state);
+    });
     eventList.appendChild(item);
   });
-
-  // Cycles popup font size 1vh → 2vh → 3vh → 1vh on every .item.
-  const textSizeButton = document.createElement('div');
-  textSizeButton.className = 'item';
-  textSizeButton.innerText = 'Adjust text size';
-  textSizeButton.addEventListener('click', (event) => {
-    event.stopPropagation();
-    document.querySelectorAll('.item').forEach((el) => {
-      const next = el.style.fontSize === '1vh' ? '2vh'
-                 : el.style.fontSize === '2vh' ? '3vh'
-                 : '1vh';
-      el.style.fontSize = next;
-    });
-  });
-  eventList.appendChild(textSizeButton);
-
-  // Lets the user overwrite the stored initials.
-  const changeInitialsButton = document.createElement('div');
-  changeInitialsButton.className = 'item';
-  changeInitialsButton.innerText = 'Change initials';
-  changeInitialsButton.addEventListener('click', (event) => {
-    event.stopPropagation();
-    const current = localStorage.getItem(INITIALS_KEY) || nameInput.value || '';
-    const newInitials = prompt('Enter your initials:', current);
-    if (newInitials && newInitials.trim()) {
-      const cleaned = newInitials.trim().toUpperCase();
-      localStorage.setItem(INITIALS_KEY, cleaned);
-      nameInput.value = cleaned;
-      run();
-    }
-  });
-  eventList.appendChild(changeInitialsButton);
 }
 
 // The full line that goes to the clipboard for a log entry.
@@ -701,10 +729,7 @@ function runMPCalculation() {
 }
 
 function toggleMPCalculator() {
-  const calc = document.getElementById('MPCalculator');
-  if (!calc) return;
-  const visible = getComputedStyle(calc).display !== 'none';
-  calc.style.display = visible ? 'none' : 'flex';
+  openToolPanel('mp');
 }
 
 function parseGermanNumber(value) {
@@ -892,18 +917,11 @@ function renderDiffLine(prefix, ops, forA) {
 }
 
 function toggleTextCompare() {
-  const el = document.getElementById('textCompare');
-  if (!el) return;
-  const visible = getComputedStyle(el).display !== 'none';
-  el.style.display = visible ? 'none' : 'flex';
+  openToolPanel('compare');
 }
 
 function toggleIbanPanel() {
-  const el = document.getElementById('ibanPanel');
-  if (!el) return;
-  const visible = el.childElementCount > 0;
-  if (visible) { el.innerHTML = ''; return; }
-  buildIbanPanel(el);
+  openToolPanel('iban');
 }
 
 function buildIbanPanel(el) {
@@ -1038,6 +1056,7 @@ function closeAllSidebars() {
   whitelabelSidebar = handbookSidebar = formulasSidebar = notesSidebar = phoneticSidebar = toolsSidebar = null;
   closeNoteForm();
   closeLinkForm();
+  syncHeaderState();
 }
 
 // Close any open sidebar on outside-click.
@@ -1054,9 +1073,11 @@ document.addEventListener('click', (event) => {
   const clickedInsideNoteForm = noteFormEl && noteFormEl.contains(event.target);
   const clickedInsideLinkForm = linkFormEl && linkFormEl.contains(event.target);
   const clickedInsideUpdateForm = updateInfoFormEl && updateInfoFormEl.contains(event.target);
-  if (!clickedInsideTopBar && !clickedInsideAnyMenu && !clickedInsideNoteForm && !clickedInsideLinkForm && !clickedInsideUpdateForm) {
+  const clickedInsidePanel = !!(event.target.closest && event.target.closest('#toolPanel, #appHeader'));
+  if (!clickedInsideTopBar && !clickedInsideAnyMenu && !clickedInsideNoteForm && !clickedInsideLinkForm && !clickedInsideUpdateForm && !clickedInsidePanel) {
     closeAllSidebars();
-    closeUpdateInfoForm();
+    // Update Info in the tool panel stays open until the panel closes.
+    if (toolPanelKey !== 'update') closeUpdateInfoForm();
   }
 });
 
@@ -1726,8 +1747,8 @@ function getBuiltInTools() {
     { name: 'MP Calculator',   action: () => { closeAllSidebars(); toggleMPCalculator(); } },
     { name: 'IBAN Validator',  action: () => { closeAllSidebars(); toggleIbanPanel(); } },
     { name: 'Compare text',    action: () => { closeAllSidebars(); toggleTextCompare(); } },
-    { name: 'Update Info',     action: () => { closeAllSidebars(); toggleUpdateInfoForm(); } },
-  ];
+    { name: 'Update Info',     action: () => { closeAllSidebars(); openToolPanel('update'); } },
+  ].map((t) => ({ ...t, desc: TOOL_DESCRIPTIONS[t.name] || '' }));
 }
 
 // Tools the user can currently see in the sidebar: built-ins they haven't
@@ -1736,7 +1757,7 @@ function getVisibleTools() {
   let hidden, custom;
   try { hidden = JSON.parse(localStorage.getItem(TOOLS_HIDDEN_KEY) || '[]'); } catch { hidden = []; }
   try { custom = JSON.parse(localStorage.getItem(TOOLS_CUSTOM_KEY) || '[]'); } catch { custom = []; }
-  const customTools = custom.map(c => ({ name: c.name, url: c.url, action: () => { closeAllSidebars(); openLink(c.url); } }));
+  const customTools = custom.map(c => ({ name: c.name, url: c.url, desc: 'Opens in a new tab', custom: true, action: () => { closeAllSidebars(); openLink(c.url); } }));
   return getBuiltInTools().concat(customTools).filter(t => !hidden.includes(t.name));
 }
 
@@ -1860,11 +1881,20 @@ function renderToolsSidebar(container, editMode = false) {
     container.appendChild(doneBtn);
 
   } else {
-    const visible = allTools.concat(customTools).filter(t => !hidden.includes(t.name));
-    visible.forEach(({ name, action }) => {
+    const visible = getVisibleTools();
+    visible.forEach(({ name, action, desc }) => {
       const row = document.createElement('button');
       row.className = 'tools-item';
-      row.innerText = name;
+      const n = document.createElement('span');
+      n.className = 'tools-item-name';
+      n.textContent = name;
+      row.appendChild(n);
+      if (desc) {
+        const d = document.createElement('span');
+        d.className = 'tools-item-desc';
+        d.textContent = desc;
+        row.appendChild(d);
+      }
       row.addEventListener('click', (e) => {
         e.stopPropagation();
         action();
@@ -1950,6 +1980,7 @@ function toggleNotesSidebar() {
 
   notesSidebar = document.createElement('div');
   notesSidebar.id = 'notesSidebar';
+  notesOpenFolder = null;
 
   renderNotesSidebar();
   contact.appendChild(notesSidebar);
@@ -1959,15 +1990,44 @@ function renderNotesSidebar() {
   if (!notesSidebar) return;
   notesSidebar.innerHTML = '';
 
-  // ── Quick-copy section ──────────────────────────────────────────────
-  const quickLabel = document.createElement('div');
-  quickLabel.className = 'notes-section-label';
-  quickLabel.innerText = 'Quick copy';
-  notesSidebar.appendChild(quickLabel);
+  // ── Quick-copy section: short texts as one-click chips ──────────────
+  const qcAddBtn = document.createElement('button');
+  qcAddBtn.className = 'pill-btn';
+  qcAddBtn.title = 'Add quick-copy item';
+  qcAddBtn.appendChild(svgIcon('plus', 14));
+  qcAddBtn.appendChild(document.createTextNode('Add'));
+  const qcHead = makeSectionHead('Quick copy', qcAddBtn);
+  notesSidebar.appendChild(qcHead);
 
-  getQuickCopy().forEach(({ label, text }, idx) => {
+  const qcHint = document.createElement('div');
+  qcHint.className = 'notes-hint';
+  qcHint.textContent = 'Short texts you use all the time. One click copies.';
+  notesSidebar.appendChild(qcHint);
+
+  const qcWrap = document.createElement('div');
+  qcWrap.className = 'qc-chips';
+  notesSidebar.appendChild(qcWrap);
+
+  const quickItems = getQuickCopy();
+  if (!quickItems.length) {
+    const empty = document.createElement('div');
+    empty.className = 'notes-empty';
+    empty.innerText = 'No quick-copy texts yet';
+    qcWrap.appendChild(empty);
+  }
+  const hasOwnQuick = quickItems.some((q) => q.custom);
+
+  quickItems.forEach(({ label, text, custom }, idx) => {
     const row = document.createElement('div');
-    row.className = 'notes-item';
+    row.className = 'notes-item qc-chip';
+    row.title = text;
+
+    if (custom) {
+      const star = svgIcon('star', 13);
+      star.classList.add('own-star');
+      star.title = 'Added by you';
+      row.appendChild(star);
+    }
 
     const labelEl = document.createElement('span');
     labelEl.className = 'notes-item-title';
@@ -2053,14 +2113,10 @@ function renderNotesSidebar() {
     row.appendChild(labelEl);
     row.appendChild(editBtn);
     row.appendChild(delBtn);
-    notesSidebar.appendChild(row);
+    qcWrap.appendChild(row);
   });
 
-  // "+" to add a quick-copy item — opens an inline form inside the sidebar
-  const qcAddBtn = document.createElement('button');
-  qcAddBtn.className = 'notes-add-btn';
-  qcAddBtn.title = 'Add quick-copy item';
-  qcAddBtn.innerText = '+';
+  // "Add" opens an inline form under the Quick copy heading
   qcAddBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     const existing = notesSidebar.querySelector('.quick-copy-form');
@@ -2112,47 +2168,100 @@ function renderNotesSidebar() {
     form.appendChild(labelInput);
     form.appendChild(textInput);
     form.appendChild(btnRow);
-    qcAddBtn.after(form);
+    qcHead.after(form);
     labelInput.focus();
   });
-  notesSidebar.appendChild(qcAddBtn);
 
   // ── Divider ─────────────────────────────────────────────────────────
   const divider = document.createElement('div');
   divider.className = 'notes-divider';
   notesSidebar.appendChild(divider);
 
-  // ── Personal notes section ──────────────────────────────────────────
-  const notesLabel = document.createElement('div');
-  notesLabel.className = 'notes-section-label';
-  notesLabel.innerText = 'My notes';
-  notesSidebar.appendChild(notesLabel);
-
+  // ── Longer texts: your own notes, optionally grouped in folders ─────
   const addBtn = document.createElement('button');
-  addBtn.className = 'notes-add-btn';
-  addBtn.title = 'Add a note';
-  addBtn.innerText = '+';
+  addBtn.className = 'pill-btn';
+  addBtn.title = 'Add a longer text';
+  addBtn.appendChild(svgIcon('plus', 14));
+  addBtn.appendChild(document.createTextNode('New'));
   addBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     openNoteForm();
   });
-  notesSidebar.appendChild(addBtn);
+  notesSidebar.appendChild(makeSectionHead('Longer texts', addBtn));
 
   const notes = getNotes();
+  const folderOf = (n) => (n.folder || '').trim();
+  const folders = [...new Set(notes.map(folderOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
+  if (notesOpenFolder && !folders.includes(notesOpenFolder)) notesOpenFolder = null;
+
+  if (notesOpenFolder) {
+    // Inside a folder: a way back, then its texts.
+    const back = document.createElement('div');
+    back.className = 'notes-item notes-folder-back';
+    back.setAttribute('role', 'button');
+    back.tabIndex = 0;
+    back.appendChild(svgIcon('left', 16));
+    const bt = document.createElement('span');
+    bt.textContent = 'All longer texts';
+    back.appendChild(bt);
+    back.addEventListener('click', (e) => { e.stopPropagation(); notesOpenFolder = null; renderNotesSidebar(); });
+    notesSidebar.appendChild(back);
+    const fh = document.createElement('div');
+    fh.className = 'notes-folder-title';
+    fh.appendChild(svgIcon('folder', 16));
+    fh.appendChild(document.createTextNode(notesOpenFolder));
+    notesSidebar.appendChild(fh);
+  } else {
+    const hint = document.createElement('div');
+    hint.className = 'notes-hint';
+    hint.textContent = 'Emails and full answers. Give a text a folder to group it.';
+    notesSidebar.appendChild(hint);
+    folders.forEach((name) => {
+      const count = notes.filter((n) => folderOf(n) === name).length;
+      const row = document.createElement('div');
+      row.className = 'notes-item notes-folder';
+      row.setAttribute('role', 'button');
+      row.tabIndex = 0;
+      row.appendChild(svgIcon('folder', 18));
+      const t = document.createElement('span');
+      t.className = 'notes-folder-name';
+      t.textContent = name;
+      const c = document.createElement('span');
+      c.className = 'notes-folder-count';
+      c.textContent = count === 1 ? '1 text' : `${count} texts`;
+      row.appendChild(t);
+      row.appendChild(c);
+      row.appendChild(svgIcon('right', 16));
+      row.addEventListener('click', (e) => { e.stopPropagation(); notesOpenFolder = name; renderNotesSidebar(); });
+      notesSidebar.appendChild(row);
+    });
+  }
+
+  const shown = notes
+    .map((note, idx) => ({ note, idx }))
+    .filter(({ note }) => folderOf(note) === (notesOpenFolder || ''));
 
   if (notes.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'notes-empty';
-    empty.innerText = 'No notes yet';
+    empty.innerText = 'No longer texts yet';
     notesSidebar.appendChild(empty);
   } else {
-    notes.forEach((note, idx) => {
+    shown.forEach(({ note, idx }) => {
       const item = document.createElement('div');
-      item.className = 'notes-item';
+      item.className = 'notes-item notes-long';
 
       const titleEl = document.createElement('span');
       titleEl.className = 'notes-item-title';
-      titleEl.innerText = note.title;
+      const tName = document.createElement('span');
+      tName.className = 'notes-long-title';
+      tName.textContent = note.title;
+      const tPrev = document.createElement('span');
+      tPrev.className = 'notes-long-preview';
+      tPrev.textContent = (note.text || '').split('\n')[0];
+      titleEl.appendChild(tName);
+      if (tPrev.textContent) titleEl.appendChild(tPrev);
+      titleEl.title = note.text || '';
       titleEl.addEventListener('click', async (e) => {
         e.stopPropagation();
         const ok = await copyText(note.text);
@@ -2182,8 +2291,10 @@ function renderNotesSidebar() {
 
         const textArea = document.createElement('textarea');
         textArea.className = 'note-form-textarea';
-        textArea.rows = 3;
+        textArea.rows = 5;
         textArea.value = note.text;
+
+        const folderInput = makeFolderInput(folderOf(note));
 
         const btnRow = document.createElement('div');
         btnRow.className = 'note-form-btns';
@@ -2197,7 +2308,8 @@ function renderNotesSidebar() {
           const newText  = textArea.value.trim();
           if (!newTitle) { titleInput.focus(); return; }
           const current = getNotes();
-          current[idx] = { title: newTitle, text: newText };
+          const folder = folderInput.value.trim();
+          current[idx] = { title: newTitle, text: newText, ...(folder ? { folder } : {}) };
           saveNotes(current);
           renderNotesSidebar();
         });
@@ -2211,6 +2323,7 @@ function renderNotesSidebar() {
         btnRow.appendChild(cancelBtn);
         form.appendChild(titleInput);
         form.appendChild(textArea);
+        form.appendChild(folderInput);
         form.appendChild(btnRow);
         item.after(form);
         titleInput.focus();
@@ -2234,6 +2347,40 @@ function renderNotesSidebar() {
       notesSidebar.appendChild(item);
     });
   }
+
+  if (hasOwnQuick) {
+    const legend = document.createElement('div');
+    legend.className = 'notes-legend';
+    const star = svgIcon('star', 13);
+    star.classList.add('own-star');
+    legend.appendChild(star);
+    legend.appendChild(document.createTextNode('Added by you. Kept when the team list is updated.'));
+    notesSidebar.appendChild(legend);
+  }
+}
+
+// Folder field for longer texts, with the existing folders as suggestions.
+function makeFolderInput(value) {
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'note-form-input';
+  input.placeholder = 'Folder (optional)';
+  input.value = value || '';
+  const listId = 'notesFolderList';
+  let list = document.getElementById(listId);
+  if (!list) {
+    list = document.createElement('datalist');
+    list.id = listId;
+    document.body.appendChild(list);
+  }
+  list.innerHTML = '';
+  [...new Set(getNotes().map((n) => (n.folder || '').trim()).filter(Boolean))].forEach((f) => {
+    const o = document.createElement('option');
+    o.value = f;
+    list.appendChild(o);
+  });
+  input.setAttribute('list', listId);
+  return input;
 }
 
 function openNoteForm() {
@@ -2249,8 +2396,10 @@ function openNoteForm() {
 
   const textArea = document.createElement('textarea');
   textArea.className = 'note-form-textarea';
-  textArea.placeholder = 'Note text...';
-  textArea.rows = 3;
+  textArea.placeholder = 'Text...';
+  textArea.rows = 5;
+
+  const folderInput = makeFolderInput(notesOpenFolder || '');
 
   const btnRow = document.createElement('div');
   btnRow.className = 'note-form-btns';
@@ -2264,7 +2413,8 @@ function openNoteForm() {
     const text  = textArea.value.trim();
     if (!title) { titleInput.focus(); return; }
     const notes = getNotes();
-    notes.push({ title, text });
+    const folder = folderInput.value.trim();
+    notes.push({ title, text, ...(folder ? { folder } : {}) });
     saveNotes(notes);
     closeNoteForm();
     renderNotesSidebar();
@@ -2282,11 +2432,16 @@ function openNoteForm() {
   btnRow.appendChild(cancelBtn);
   noteFormEl.appendChild(titleInput);
   noteFormEl.appendChild(textArea);
+  noteFormEl.appendChild(folderInput);
   noteFormEl.appendChild(btnRow);
 
-  // Insert after #oldDate, before the next sibling
+  // Open the form inside the Notes menu, under "Longer texts", when the
+  // menu is open; otherwise below the dates as before.
+  const heads = notesSidebar ? notesSidebar.querySelectorAll('.section-head') : [];
   const oldDate = document.getElementById('oldDate');
-  if (oldDate) {
+  if (heads.length > 1) {
+    heads[1].after(noteFormEl);
+  } else if (oldDate) {
     oldDate.after(noteFormEl);
   }
 
@@ -2616,8 +2771,12 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
-  // Escape closes any open menu.
-  if (e.key === 'Escape') { closeAllSidebars(); return; }
+  // Escape closes an open menu first, then a tool panel.
+  if (e.key === 'Escape') {
+    const menuOpen = whitelabelSidebar || handbookSidebar || formulasSidebar || notesSidebar || phoneticSidebar || toolsSidebar;
+    if (menuOpen) closeAllSidebars(); else if (toolPanelKey) goHome();
+    return;
+  }
 
   // Enter / Space on a clickable non-button element acts like a click.
   if ((e.key === 'Enter' || e.key === ' ') && target && target.getAttribute &&
@@ -2968,4 +3127,472 @@ function showUpdateInfoMessage(text, type) {
 function formatDateTimeDE(d) {
   const pad = (n) => String(n).padStart(2, '0');
   return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+
+// =====================================================================
+// Icons — inline SVG, no network
+// =====================================================================
+// A function, not a const: run() draws icons at load time, before this
+// part of the file has been reached.
+function iconPath(name) {
+  const ICON_PATHS = {
+  home:   '<path d="M4 11 12 4l8 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/>',
+  gear:   '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  tag:    '<path d="M3 12V4h8l9 9-8 8z"/><circle cx="7.5" cy="8.5" r="1.2"/>',
+  book:   '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5"/>',
+  form:   '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  note:   '<path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4M9 12h6M9 16h6"/>',
+  tool:   '<path d="M14.5 5.5a4 4 0 0 0-5 5L4 16l4 4 5.5-5.5a4 4 0 0 0 5-5l-2.5 2.5-2.5-2.5z"/>',
+  copy:   '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>',
+  check:  '<path d="m5 12 5 5 9-10"/>',
+  plus:   '<path d="M12 5v14M5 12h14"/>',
+  left:   '<path d="m15 6-6 6 6 6"/>',
+  right:  '<path d="m9 6 6 6-6 6"/>',
+  x:      '<path d="M6 6l12 12M18 6 6 18"/>',
+  star:   '<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8L3.5 9.7l5.9-.8z"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  upload: '<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>',
+  ext:    '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  };
+  return ICON_PATHS[name] || '';
+}
+
+function svgIcon(name, size = 18) {
+  const span = document.createElement('span');
+  span.className = 'icon icon-' + name;
+  span.setAttribute('aria-hidden', 'true');
+  span.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${iconPath(name)}</svg>`;
+  return span;
+}
+
+// Small "LABEL ............ right-side" heading used by the cards.
+function makeSectionHead(label, rightEl) {
+  const head = document.createElement('div');
+  head.className = 'section-head';
+  const l = document.createElement('span');
+  l.className = 'section-label';
+  l.textContent = label;
+  head.appendChild(l);
+  if (rightEl) head.appendChild(rightEl);
+  return head;
+}
+
+// Row feedback next to the "Copied ✓" toast: the row says "Copied" briefly.
+function flashCopied(row, stateEl) {
+  row.classList.add('just-copied');
+  stateEl.innerHTML = '';
+  stateEl.appendChild(svgIcon('check', 14));
+  stateEl.appendChild(document.createTextNode('Copied'));
+  clearTimeout(row._copiedTimer);
+  row._copiedTimer = setTimeout(() => {
+    row.classList.remove('just-copied');
+    stateEl.innerHTML = '';
+    stateEl.appendChild(svgIcon('copy', 16));
+  }, 1600);
+}
+
+// =====================================================================
+// Header — logo, Home, Settings, initials
+// =====================================================================
+function buildAppHeader() {
+  const header = document.createElement('div');
+  header.id = 'appHeader';
+
+  const brand = document.createElement('div');
+  brand.className = 'app-brand';
+  const mark = document.createElement('span');
+  mark.className = 'app-mark';
+  mark.setAttribute('aria-hidden', 'true');
+  const name = document.createElement('span');
+  name.className = 'app-name';
+  name.textContent = 'Logger';
+  brand.appendChild(mark);
+  brand.appendChild(name);
+
+  const homeBtn = document.createElement('button');
+  homeBtn.id = 'homeBtn';
+  homeBtn.title = 'Back to the main view (Esc)';
+  homeBtn.appendChild(svgIcon('home', 20));
+  homeBtn.appendChild(document.createTextNode('Home'));
+  homeBtn.addEventListener('click', (e) => { e.stopPropagation(); goHome(); });
+
+  const settingsBtn = document.createElement('button');
+  settingsBtn.id = 'settingsBtn';
+  settingsBtn.className = 'header-icon-btn';
+  settingsBtn.title = 'Settings';
+  settingsBtn.setAttribute('aria-label', 'Settings');
+  settingsBtn.appendChild(svgIcon('gear', 18));
+  settingsBtn.addEventListener('click', (e) => { e.stopPropagation(); openToolPanel('settings'); });
+
+  const initialsBtn = document.createElement('button');
+  initialsBtn.id = 'initialsBtn';
+  const initials = localStorage.getItem(INITIALS_KEY) || '';
+  initialsBtn.textContent = initials;
+  initialsBtn.title = 'Your initials: ' + initials + ' (change in Settings)';
+  initialsBtn.addEventListener('click', (e) => { e.stopPropagation(); openToolPanel('settings'); });
+
+  header.appendChild(brand);
+  header.appendChild(homeBtn);
+  header.appendChild(settingsBtn);
+  header.appendChild(initialsBtn);
+  return header;
+}
+
+function goHome() {
+  closeAllSidebars();
+  closeToolPanel();
+  closeUpdateInfoForm();
+  if (globalSearchInput && globalSearchInput.value) {
+    globalSearchInput.value = '';
+    closeSearchResults();
+  }
+  window.scrollTo({ top: 0 });
+  syncHeaderState();
+}
+
+// Highlights Home / Settings / the section button for what is on screen.
+function syncHeaderState() {
+  const home = document.getElementById('homeBtn');
+  if (!home) return;
+  const menu = whitelabelSidebar ? 'Whitelabel'
+            : handbookSidebar   ? 'Hand-book'
+            : formulasSidebar   ? 'Formulas'
+            : notesSidebar      ? 'Notes'
+            : (toolsSidebar || phoneticSidebar || (toolPanelKey && toolPanelKey !== 'settings')) ? 'Tools'
+            : null;
+  const onHome = !toolPanelKey;
+  home.classList.toggle('active', onHome);
+  if (onHome) home.setAttribute('aria-current', 'page'); else home.removeAttribute('aria-current');
+  const settings = document.getElementById('settingsBtn');
+  if (settings) settings.classList.toggle('active', toolPanelKey === 'settings');
+  document.querySelectorAll('.topBarButton').forEach((b) => {
+    const on = b.dataset.section === menu;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+document.addEventListener('click', () => syncHeaderState());
+
+// =====================================================================
+// Tool panel — tools open at the top of the popup, not below the links
+// =====================================================================
+var toolPanelEl, toolPanelKey;  // `var`: run() uses them before this line runs
+
+const TOOL_DESCRIPTIONS = {
+  'ABC':            'German spelling alphabet for names on the phone',
+  'MP Calculator':  'Works out yearly kWh from the monthly prepayment',
+  'IBAN Validator': 'Checks an IBAN and formats it for copying',
+  'Compare text':   'Shows what changed between two texts',
+  'Update Info':    'Loads the team\u2019s latest lists and links',
+};
+
+const TOOL_PANELS = {
+  mp:       { title: 'MP Calculator',  desc: 'Works out the yearly consumption from the monthly prepayment. MP in brutto, GP in netto, AP in netto.' },
+  iban:     { title: 'IBAN Validator', desc: 'Checks an IBAN and formats it for copying.' },
+  compare:  { title: 'Compare text',   desc: 'Paste two texts to see what changed between them.' },
+  update:   { title: 'Update Info',    desc: 'Paste the team JSON and press Apply. Your own entries are kept.' },
+  settings: { title: 'Settings',       desc: '' },
+};
+
+function openToolPanel(key) {
+  if (toolPanelKey === key) { goHome(); return; }
+  closeToolPanel();
+  closeAllSidebars();
+  const info = TOOL_PANELS[key];
+  const main = document.getElementById('mainSideContact');
+  if (!info || !main) return;
+
+  toolPanelKey = key;
+  toolPanelEl = document.createElement('section');
+  toolPanelEl.id = 'toolPanel';
+  toolPanelEl.setAttribute('aria-label', info.title);
+
+  const head = document.createElement('div');
+  head.className = 'tool-panel-head';
+  if (key !== 'settings') {
+    const back = document.createElement('button');
+    back.className = 'tool-panel-btn';
+    back.title = 'Back to Tools';
+    back.setAttribute('aria-label', 'Back to Tools');
+    back.appendChild(svgIcon('left', 18));
+    back.addEventListener('click', (e) => { e.stopPropagation(); closeToolPanel(); toggleToolsSidebar(); syncHeaderState(); });
+    head.appendChild(back);
+  }
+  const titles = document.createElement('div');
+  titles.className = 'tool-panel-titles';
+  if (key !== 'settings') {
+    const kicker = document.createElement('span');
+    kicker.className = 'tool-panel-kicker';
+    kicker.textContent = 'Tools';
+    titles.appendChild(kicker);
+  }
+  const h = document.createElement('h2');
+  h.className = 'tool-panel-title';
+  h.textContent = info.title;
+  titles.appendChild(h);
+  head.appendChild(titles);
+  const close = document.createElement('button');
+  close.className = 'tool-panel-btn tool-panel-close';
+  close.title = 'Close (Esc)';
+  close.setAttribute('aria-label', 'Close');
+  close.appendChild(svgIcon('x', 18));
+  close.addEventListener('click', (e) => { e.stopPropagation(); goHome(); });
+  head.appendChild(close);
+  toolPanelEl.appendChild(head);
+
+  if (info.desc) {
+    const d = document.createElement('p');
+    d.className = 'tool-panel-desc';
+    d.textContent = info.desc;
+    toolPanelEl.appendChild(d);
+  }
+
+  const body = document.createElement('div');
+  body.className = 'tool-panel-body';
+  toolPanelEl.appendChild(body);
+  main.insertBefore(toolPanelEl, main.firstChild);
+  main.classList.add('panel-open');
+
+  if (key === 'mp' || key === 'compare') {
+    const el = document.getElementById(key === 'mp' ? 'MPCalculator' : 'textCompare');
+    body.appendChild(el);
+    el.style.display = 'flex';
+  } else if (key === 'iban') {
+    const el = document.getElementById('ibanPanel');
+    if (!el.childElementCount) buildIbanPanel(el);
+    body.appendChild(el);
+  } else if (key === 'update') {
+    openUpdateInfoForm();
+    body.appendChild(updateInfoFormEl);
+  } else if (key === 'settings') {
+    body.appendChild(buildSettingsBody());
+  }
+
+  window.scrollTo({ top: 0 });
+  syncHeaderState();
+  const first = body.querySelector('input, textarea');
+  if (first) first.focus();
+}
+
+function closeToolPanel() {
+  if (!toolPanelEl) { toolPanelKey = null; return; }
+  const main = document.getElementById('mainSideContact');
+  // Put the tool elements back where they live, hidden, so their state
+  // (e.g. typed MP values) is kept for next time.
+  ['MPCalculator', 'textCompare', 'ibanPanel'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el && toolPanelEl.contains(el)) {
+      main.appendChild(el);
+      el.style.display = '';
+    }
+  });
+  const iban = document.getElementById('ibanPanel');
+  if (iban) iban.innerHTML = '';
+  if (toolPanelKey === 'update') closeUpdateInfoForm();
+  toolPanelEl.remove();
+  toolPanelEl = null;
+  toolPanelKey = null;
+  if (main) main.classList.remove('panel-open');
+  syncHeaderState();
+}
+
+
+// =====================================================================
+// Settings — theme, text size, initials, backup / restore
+// =====================================================================
+const THEMES = [
+  { id: 'blue', name: 'Rabot blue', colors: ['#ebf5fa', '#fafdff', '#001928', '#05d282'] },
+  { id: 'warm', name: 'Warm',       colors: ['#f6efe6', '#fffcf7', '#3a2414', '#ff9696'] },
+  { id: 'dark', name: 'Dark',       colors: ['#000c14', '#002337', '#0aff9b', '#05d282'] },
+];
+
+function buildSettingsBody() {
+  const wrap = document.createElement('div');
+  wrap.className = 'settings';
+
+  // Colour theme
+  const themeBox = settingsGroup(wrap, 'Colour theme');
+  const themeRow = document.createElement('div');
+  themeRow.className = 'theme-options';
+  themeRow.setAttribute('role', 'radiogroup');
+  themeRow.setAttribute('aria-label', 'Colour theme');
+  const current = document.documentElement.dataset.theme || 'blue';
+  THEMES.forEach((t) => {
+    const b = document.createElement('button');
+    b.className = 'theme-option' + (t.id === current ? ' selected' : '');
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', t.id === current ? 'true' : 'false');
+    const [shell, card, primary, mark] = t.colors;
+    const prev = document.createElement('span');
+    prev.className = 'theme-preview';
+    prev.setAttribute('aria-hidden', 'true');
+    prev.style.background = shell;
+    prev.innerHTML =
+      `<span style="background:${primary};width:55%"></span>` +
+      `<span style="background:${card}"></span>` +
+      `<span style="background:${card}"><i style="background:${mark}"></i></span>`;
+    const name = document.createElement('span');
+    name.className = 'theme-name';
+    name.textContent = t.name;
+    b.appendChild(prev);
+    b.appendChild(name);
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      localStorage.setItem(THEME_KEY, t.id);
+      applyDisplaySettings();
+      themeRow.querySelectorAll('.theme-option').forEach((o) => {
+        const on = o === b;
+        o.classList.toggle('selected', on);
+        o.setAttribute('aria-checked', on ? 'true' : 'false');
+      });
+    });
+    themeRow.appendChild(b);
+  });
+  themeBox.appendChild(themeRow);
+
+  // Text size
+  const sizeBox = settingsGroup(wrap, 'Text size');
+  const sizeRow = document.createElement('div');
+  sizeRow.className = 'segmented';
+  sizeRow.setAttribute('role', 'radiogroup');
+  sizeRow.setAttribute('aria-label', 'Text size');
+  const curSize = document.documentElement.dataset.size || 'normal';
+  [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']].forEach(([id, label]) => {
+    const b = document.createElement('button');
+    b.className = 'segment seg-' + id + (id === curSize ? ' selected' : '');
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', id === curSize ? 'true' : 'false');
+    b.textContent = label;
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      localStorage.setItem(TEXT_SIZE_KEY, id);
+      applyDisplaySettings();
+      sizeRow.querySelectorAll('.segment').forEach((o) => {
+        const on = o === b;
+        o.classList.toggle('selected', on);
+        o.setAttribute('aria-checked', on ? 'true' : 'false');
+      });
+      updateMenuTop();
+    });
+    sizeRow.appendChild(b);
+  });
+  sizeBox.appendChild(sizeRow);
+
+  // Initials
+  const initBox = settingsGroup(wrap, 'Your initials');
+  const initRow = document.createElement('div');
+  initRow.className = 'settings-inline';
+  const initInput = document.createElement('input');
+  initInput.className = 'settings-input';
+  initInput.value = localStorage.getItem(INITIALS_KEY) || '';
+  initInput.maxLength = 6;
+  initInput.setAttribute('aria-label', 'Your initials');
+  const initSave = document.createElement('button');
+  initSave.className = 'settings-btn';
+  initSave.textContent = 'Save';
+  const saveInitials = () => {
+    const v = initInput.value.trim().toUpperCase();
+    if (!v) { initInput.focus(); return; }
+    localStorage.setItem(INITIALS_KEY, v);
+    nameInput.value = v;
+    run();
+    showToast('Initials saved', v, 'success');
+  };
+  initSave.addEventListener('click', (e) => { e.stopPropagation(); saveInitials(); });
+  initInput.addEventListener('keydown', (e) => {
+    // Handled here, so the popup's own Enter handler doesn't fire first.
+    if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); saveInitials(); }
+  });
+  initRow.appendChild(initInput);
+  initRow.appendChild(initSave);
+  initBox.appendChild(initRow);
+  initBox.appendChild(settingsNote('Added to every log line you copy.'));
+
+  // Backup / restore
+  const dataBox = settingsGroup(wrap, 'Your data');
+  const dataRow = document.createElement('div');
+  dataRow.className = 'settings-two';
+  const backupBtn = document.createElement('button');
+  backupBtn.className = 'settings-btn';
+  backupBtn.appendChild(svgIcon('download', 16));
+  backupBtn.appendChild(document.createTextNode('Backup'));
+  backupBtn.addEventListener('click', (e) => { e.stopPropagation(); downloadBackup(); });
+  const restoreBtn = document.createElement('button');
+  restoreBtn.className = 'settings-btn';
+  restoreBtn.appendChild(svgIcon('upload', 16));
+  restoreBtn.appendChild(document.createTextNode('Restore'));
+  const fileInput = document.createElement('input');
+  fileInput.type = 'file';
+  fileInput.accept = 'application/json,.json';
+  fileInput.hidden = true;
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) restoreBackup(fileInput.files[0]); });
+  restoreBtn.addEventListener('click', (e) => { e.stopPropagation(); fileInput.click(); });
+  dataRow.appendChild(backupBtn);
+  dataRow.appendChild(restoreBtn);
+  dataBox.appendChild(dataRow);
+  dataBox.appendChild(fileInput);
+  dataBox.appendChild(settingsNote('Saves everything in the Logger (lists, links, notes, settings) to a file. Restore loads such a file again, e.g. after clearing the browser.'));
+
+  return wrap;
+}
+
+function settingsGroup(parent, title) {
+  const g = document.createElement('div');
+  g.className = 'settings-group';
+  const h = document.createElement('div');
+  h.className = 'section-label';
+  h.textContent = title;
+  g.appendChild(h);
+  parent.appendChild(g);
+  return g;
+}
+
+function settingsNote(text) {
+  const p = document.createElement('p');
+  p.className = 'settings-note';
+  p.textContent = text;
+  return p;
+}
+
+// Every logger_* key in localStorage, as one JSON file.
+function downloadBackup() {
+  const data = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith('logger_')) data[k] = localStorage.getItem(k);
+  }
+  const payload = { app: 'Logger Helper', exportedAt: new Date().toISOString(), data };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const d = new Date();
+  const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  a.href = url;
+  a.download = `logger-backup-${stamp}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast('Backup saved', a.download, 'success');
+}
+
+function restoreBackup(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    let parsed;
+    try { parsed = JSON.parse(reader.result); } catch { parsed = null; }
+    const data = parsed && parsed.data;
+    const keys = data && typeof data === 'object' ? Object.keys(data).filter((k) => k.startsWith('logger_') && typeof data[k] === 'string') : [];
+    if (!keys.length) { showToast('Could not restore', 'This is not a Logger backup file.', 'error'); return; }
+    if (!confirm(`Replace your current Logger data with this backup (${keys.length} entries)?`)) return;
+    keys.forEach((k) => localStorage.setItem(k, data[k]));
+    applyDisplaySettings();
+    const ini = localStorage.getItem(INITIALS_KEY);
+    if (ini) nameInput.value = ini;
+    run();
+    showToast('Backup restored', `${keys.length} entries loaded`, 'success');
+  };
+  reader.readAsText(file);
 }
