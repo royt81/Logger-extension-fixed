@@ -2334,10 +2334,34 @@ body {
 .notes-item.qc-chip:hover { background: var(--hl); border-color: var(--line2); }
 .qc-chip .notes-item-title { padding: 4px 2px; font-weight: 700; white-space: nowrap; }
 .qc-chip .notes-item-title:hover { background: transparent; }
-/* Edit / delete stay hidden on chips until hover or keyboard focus */
-.qc-chip .notes-edit-btn, .qc-chip .notes-delete-btn { width: 0; overflow: hidden; }
+/* Edit / delete float above the chip's top-right corner on hover or
+   keyboard focus. They are positioned on top of the chip instead of
+   inside it, so the chip never changes width — a width change made the
+   chip wrap to the next line, lose the hover, and flicker. */
+.notes-item.qc-chip { position: relative; padding-right: 10px; }
+.qc-chip .notes-edit-btn,
+.qc-chip .notes-delete-btn {
+  position: absolute;
+  top: -9px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--line2);
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+  opacity: 0;
+  visibility: hidden;
+  z-index: 2;
+}
+.qc-chip .notes-edit-btn   { right: 18px; }
+.qc-chip .notes-delete-btn { right: -6px; }
 .qc-chip:hover .notes-edit-btn, .qc-chip:hover .notes-delete-btn,
-.qc-chip:focus-within .notes-edit-btn, .qc-chip:focus-within .notes-delete-btn { width: 20px; }
+.qc-chip:focus-within .notes-edit-btn, .qc-chip:focus-within .notes-delete-btn {
+  opacity: 1;
+  visibility: visible;
+}
+/* Room above the first row of chips for the floating buttons */
+.qc-chips { padding-top: 10px; row-gap: 12px; }
 .own-star { color: var(--star); }
 .notes-divider { margin: 6px 0; background: var(--line); }
 
@@ -2425,3 +2449,130 @@ body {
 }
 .settings-btn:hover { background: var(--inner); }
 .settings-note { margin: 0; font-size: 12px; line-height: 1.45; color: var(--txt3); }
+
+/* ===== Tool help ("?") ===== */
+.tools-row { display: flex; align-items: flex-start; gap: 4px; }
+.tools-row .tools-item { flex: 1; min-width: 0; }
+.help-btn {
+  flex-shrink: 0;
+  width: 28px; height: 28px;
+  margin-top: 8px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  border: 1px solid var(--line2);
+  background: var(--card);
+  color: var(--txt2);
+  font-family: inherit; font-size: 13px; font-weight: 700;
+  cursor: pointer;
+}
+.help-btn:hover, .help-btn[aria-expanded="true"] { background: var(--pbg); border-color: var(--pbg); color: var(--pfg); }
+.tool-panel-head .help-btn { margin-top: 0; width: 32px; height: 32px; }
+.help-text {
+  margin: 0 6px 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--inner);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--txt);
+}
+.help-text[hidden] { display: none; }
+#toolPanel .help-text { margin: 0; }
+
+/* ===== Notes panel ===== */
+#toolPanel[aria-label="Notes"] .tool-panel-body { display: flex; flex-direction: column; gap: 8px; }
+.notes-search {
+  display: flex; align-items: center; gap: 8px;
+  height: 40px; padding: 0 12px;
+  border-radius: 12px; border: 1.5px solid var(--line);
+  background: var(--card); color: var(--txt3);
+}
+.notes-search:focus-within { border-color: var(--focus-ring); }
+.notes-search input {
+  flex: 1; min-width: 0; border: 0; outline: none; background: transparent;
+  font-family: inherit; font-size: 14px; color: var(--txt);
+}
+.notes-search input::placeholder { color: var(--txt3); }
+.notes-content { display: flex; flex-direction: column; gap: 4px; }
+.notes-content .section-head { padding: 10px 2px 2px; }
+.notes-content .notes-hint { padding: 0 2px 4px; }
+.qc-chip.copied { background: var(--hl); border-color: var(--ok); }
+
+.notes-nav {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; padding: 10px;
+  border: 0; border-radius: 12px; background: transparent;
+  font-family: inherit; text-align: left; cursor: pointer;
+  color: var(--txt2);
+}
+.notes-nav:hover { background: var(--inner); }
+.notes-nav * { color: inherit; }
+.notes-nav-name { flex: 1; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: var(--txt); }
+.notes-nav-name .own-star { color: var(--star); }
+.notes-nav-meta { font-size: 12px; color: var(--txt3); }
+.notes-back { padding: 6px 8px; }
+.notes-back .notes-nav-name { font-size: 13px; color: var(--txt2); }
+.notes-place-head .section-label { font-size: 15px; letter-spacing: 0; text-transform: none; color: var(--ink); }
+
+.text-row {
+  border-radius: 12px;
+  border: 1px solid transparent;
+}
+.text-row:hover, .text-row.open { background: var(--inner); }
+.text-row.copied { background: var(--hl); border-color: var(--ok); }
+.text-row-line { display: flex; align-items: center; gap: 4px; }
+.text-row-main {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 8px 10px;
+  border: 0; background: transparent; border-radius: 12px;
+  font-family: inherit; text-align: left; cursor: pointer;
+}
+.text-row-title { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: var(--txt); }
+.text-row-title .own-star { color: var(--star); }
+.text-row-preview { font-size: 12px; color: var(--txt3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.text-row-actions { display: flex; gap: 2px; padding-right: 6px; }
+.text-row-btn {
+  width: 28px; height: 28px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 8px; background: transparent;
+  color: var(--txt3); cursor: pointer;
+}
+.text-row-btn * { color: inherit; }
+.text-row-btn:hover { background: var(--hl); color: var(--txt); }
+.text-row-btn.danger:hover { color: #c0392b; }
+.text-row-btn[aria-expanded="true"] .icon { transform: rotate(180deg); }
+.text-row-full {
+  margin: 0 10px 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  font-family: inherit; font-size: 13px; line-height: 1.5;
+  white-space: pre-wrap; word-break: break-word;
+  color: var(--txt);
+  max-height: 260px; overflow-y: auto;
+}
+.text-row-full[hidden] { display: none; }
+
+.entry-form {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line2);
+  background: var(--inner);
+  flex-basis: 100%;
+}
+.entry-input {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line2);
+  background: var(--card);
+  color: var(--txt);
+  font-family: inherit; font-size: 13px;
+}
+.entry-input:focus { outline: none; border-color: var(--focus-ring); }
+.entry-area { resize: vertical; line-height: 1.45; min-height: 70px; }
+.qc-chips > .entry-form { flex-basis: 100%; }

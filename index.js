@@ -31,8 +31,6 @@ let formulasOpenGroup = null;
 let formulasOpenSubgroup = null;
 let formulasFilter = '';
 
-// Notes menu: the folder of longer texts currently open (null = top level).
-let notesOpenFolder = null;
 
 // Note add-form element (lives in main content, below #oldDate).
 let noteFormEl = null;
@@ -74,6 +72,7 @@ const UPDATE_INFO_SCHEMA = {
   phoneticAlphabet: { label: 'Phonetic alphabet',    storageKey: 'logger_phonetic',        mode: 'raw' },
   copyPasteMenu:    { label: 'Copy/Paste menu',      storageKey: 'logger_quick_copy',      mode: 'labelText' },
   customTools:      { label: 'Custom tools',         storageKey: 'logger_tools_custom',    mode: 'nameUrl' },
+  textLibrary:      { label: 'Text library',         storageKey: 'logger_text_library',    mode: 'library' },
 };
 
 // Built-in seed lists from a-lists.js, keyed like UPDATE_INFO_SCHEMA and in
@@ -1883,6 +1882,8 @@ function renderToolsSidebar(container, editMode = false) {
   } else {
     const visible = getVisibleTools();
     visible.forEach(({ name, action, desc }) => {
+      const line = document.createElement('div');
+      line.className = 'tools-row';
       const row = document.createElement('button');
       row.className = 'tools-item';
       const n = document.createElement('span');
@@ -1899,7 +1900,13 @@ function renderToolsSidebar(container, editMode = false) {
         e.stopPropagation();
         action();
       });
-      container.appendChild(row);
+      line.appendChild(row);
+      container.appendChild(line);
+      if (TOOL_HELP[name]) {
+        const help = makeHelpText(TOOL_HELP[name]);
+        line.appendChild(makeHelpButton(name, help));
+        container.appendChild(help);
+      }
     });
 
     const editBtn = document.createElement('button');
@@ -1974,478 +1981,9 @@ function saveNotes(notes) {
   localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
 }
 
+// Notes opens as a full panel (see "Notes panel" near the end of the file).
 function toggleNotesSidebar() {
-  if (notesSidebar) { closeAllSidebars(); return; }
-  closeAllSidebars();
-
-  notesSidebar = document.createElement('div');
-  notesSidebar.id = 'notesSidebar';
-  notesOpenFolder = null;
-
-  renderNotesSidebar();
-  contact.appendChild(notesSidebar);
-}
-
-function renderNotesSidebar() {
-  if (!notesSidebar) return;
-  notesSidebar.innerHTML = '';
-
-  // ── Quick-copy section: short texts as one-click chips ──────────────
-  const qcAddBtn = document.createElement('button');
-  qcAddBtn.className = 'pill-btn';
-  qcAddBtn.title = 'Add quick-copy item';
-  qcAddBtn.appendChild(svgIcon('plus', 14));
-  qcAddBtn.appendChild(document.createTextNode('Add'));
-  const qcHead = makeSectionHead('Quick copy', qcAddBtn);
-  notesSidebar.appendChild(qcHead);
-
-  const qcHint = document.createElement('div');
-  qcHint.className = 'notes-hint';
-  qcHint.textContent = 'Short texts you use all the time. One click copies.';
-  notesSidebar.appendChild(qcHint);
-
-  const qcWrap = document.createElement('div');
-  qcWrap.className = 'qc-chips';
-  notesSidebar.appendChild(qcWrap);
-
-  const quickItems = getQuickCopy();
-  if (!quickItems.length) {
-    const empty = document.createElement('div');
-    empty.className = 'notes-empty';
-    empty.innerText = 'No quick-copy texts yet';
-    qcWrap.appendChild(empty);
-  }
-  const hasOwnQuick = quickItems.some((q) => q.custom);
-
-  quickItems.forEach(({ label, text, custom }, idx) => {
-    const row = document.createElement('div');
-    row.className = 'notes-item qc-chip';
-    row.title = text;
-
-    if (custom) {
-      const star = svgIcon('star', 13);
-      star.classList.add('own-star');
-      star.title = 'Added by you';
-      row.appendChild(star);
-    }
-
-    const labelEl = document.createElement('span');
-    labelEl.className = 'notes-item-title';
-    labelEl.innerText = label;
-    labelEl.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      const ok = await copyText(text);
-      if (ok) {
-        labelEl.classList.add('copied');
-        setTimeout(() => labelEl.classList.remove('copied'), 400);
-      }
-    });
-
-    const editBtn = document.createElement('button');
-    editBtn.className = 'notes-edit-btn';
-    editBtn.title = 'Edit';
-    editBtn.innerText = '✏';
-    editBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const existing = row.nextSibling;
-      if (existing && existing.classList && existing.classList.contains('notes-edit-form')) {
-        existing.remove(); return;
-      }
-      const form = document.createElement('div');
-      form.className = 'quick-copy-form notes-edit-form';
-
-      const labelInput = document.createElement('input');
-      labelInput.type = 'text';
-      labelInput.className = 'note-form-input';
-      labelInput.value = label;
-
-      const textInput = document.createElement('input');
-      textInput.type = 'text';
-      textInput.className = 'note-form-input';
-      textInput.value = text;
-
-      const btnRow = document.createElement('div');
-      btnRow.className = 'note-form-btns';
-
-      const saveBtn = document.createElement('button');
-      saveBtn.className = 'note-form-save';
-      saveBtn.innerText = 'Save';
-      saveBtn.addEventListener('click', (e2) => {
-        e2.stopPropagation();
-        const newLabel = labelInput.value.trim();
-        const newText  = textInput.value.trim();
-        if (!newLabel) { labelInput.focus(); return; }
-        const current = getQuickCopy();
-        // Keep the custom flag if this was the user's own entry — editing it
-        // shouldn't demote it to a shared item that updates can overwrite.
-        const wasCustom = !!(current[idx] && current[idx].custom);
-        current[idx] = { label: newLabel, text: newText, ...(wasCustom ? { custom: true } : {}) };
-        saveQuickCopy(current);
-        renderNotesSidebar();
-      });
-
-      const cancelBtn = document.createElement('button');
-      cancelBtn.className = 'note-form-cancel';
-      cancelBtn.innerText = 'Cancel';
-      cancelBtn.addEventListener('click', (e2) => { e2.stopPropagation(); form.remove(); });
-
-      btnRow.appendChild(saveBtn);
-      btnRow.appendChild(cancelBtn);
-      form.appendChild(labelInput);
-      form.appendChild(textInput);
-      form.appendChild(btnRow);
-      row.after(form);
-      labelInput.focus();
-    });
-
-    const delBtn = document.createElement('button');
-    delBtn.className = 'notes-delete-btn';
-    delBtn.title = 'Remove';
-    delBtn.innerText = '×';
-    delBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const current = getQuickCopy();
-      current.splice(idx, 1);
-      saveQuickCopy(current);
-      renderNotesSidebar();
-    });
-
-    row.appendChild(labelEl);
-    row.appendChild(editBtn);
-    row.appendChild(delBtn);
-    qcWrap.appendChild(row);
-  });
-
-  // "Add" opens an inline form under the Quick copy heading
-  qcAddBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const existing = notesSidebar.querySelector('.quick-copy-form');
-    if (existing) { existing.remove(); return; }
-
-    const form = document.createElement('div');
-    form.className = 'quick-copy-form';
-
-    const labelInput = document.createElement('input');
-    labelInput.type = 'text';
-    labelInput.className = 'note-form-input';
-    labelInput.placeholder = 'Label...';
-
-    const textInput = document.createElement('input');
-    textInput.type = 'text';
-    textInput.className = 'note-form-input';
-    textInput.placeholder = 'Text to copy...';
-
-    const btnRow = document.createElement('div');
-    btnRow.className = 'note-form-btns';
-
-    const saveBtn = document.createElement('button');
-    saveBtn.className = 'note-form-save';
-    saveBtn.innerText = 'Save';
-    saveBtn.addEventListener('click', (e2) => {
-      e2.stopPropagation();
-      const label = labelInput.value.trim();
-      const text  = textInput.value.trim();
-      if (!label) { labelInput.focus(); return; }
-      if (!text)  { textInput.focus();  return; }
-      const current = getQuickCopy();
-      // custom: true — see renderManagedLinkSidebar(); protects the entry
-      // from being erased by the next Update Info JSON.
-      current.push({ label, text, custom: true });
-      saveQuickCopy(current);
-      renderNotesSidebar();
-    });
-
-    const cancelBtn = document.createElement('button');
-    cancelBtn.className = 'note-form-cancel';
-    cancelBtn.innerText = 'Cancel';
-    cancelBtn.addEventListener('click', (e2) => {
-      e2.stopPropagation();
-      form.remove();
-    });
-
-    btnRow.appendChild(saveBtn);
-    btnRow.appendChild(cancelBtn);
-    form.appendChild(labelInput);
-    form.appendChild(textInput);
-    form.appendChild(btnRow);
-    qcHead.after(form);
-    labelInput.focus();
-  });
-
-  // ── Divider ─────────────────────────────────────────────────────────
-  const divider = document.createElement('div');
-  divider.className = 'notes-divider';
-  notesSidebar.appendChild(divider);
-
-  // ── Longer texts: your own notes, optionally grouped in folders ─────
-  const addBtn = document.createElement('button');
-  addBtn.className = 'pill-btn';
-  addBtn.title = 'Add a longer text';
-  addBtn.appendChild(svgIcon('plus', 14));
-  addBtn.appendChild(document.createTextNode('New'));
-  addBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    openNoteForm();
-  });
-  notesSidebar.appendChild(makeSectionHead('Longer texts', addBtn));
-
-  const notes = getNotes();
-  const folderOf = (n) => (n.folder || '').trim();
-  const folders = [...new Set(notes.map(folderOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
-  if (notesOpenFolder && !folders.includes(notesOpenFolder)) notesOpenFolder = null;
-
-  if (notesOpenFolder) {
-    // Inside a folder: a way back, then its texts.
-    const back = document.createElement('div');
-    back.className = 'notes-item notes-folder-back';
-    back.setAttribute('role', 'button');
-    back.tabIndex = 0;
-    back.appendChild(svgIcon('left', 16));
-    const bt = document.createElement('span');
-    bt.textContent = 'All longer texts';
-    back.appendChild(bt);
-    back.addEventListener('click', (e) => { e.stopPropagation(); notesOpenFolder = null; renderNotesSidebar(); });
-    notesSidebar.appendChild(back);
-    const fh = document.createElement('div');
-    fh.className = 'notes-folder-title';
-    fh.appendChild(svgIcon('folder', 16));
-    fh.appendChild(document.createTextNode(notesOpenFolder));
-    notesSidebar.appendChild(fh);
-  } else {
-    const hint = document.createElement('div');
-    hint.className = 'notes-hint';
-    hint.textContent = 'Emails and full answers. Give a text a folder to group it.';
-    notesSidebar.appendChild(hint);
-    folders.forEach((name) => {
-      const count = notes.filter((n) => folderOf(n) === name).length;
-      const row = document.createElement('div');
-      row.className = 'notes-item notes-folder';
-      row.setAttribute('role', 'button');
-      row.tabIndex = 0;
-      row.appendChild(svgIcon('folder', 18));
-      const t = document.createElement('span');
-      t.className = 'notes-folder-name';
-      t.textContent = name;
-      const c = document.createElement('span');
-      c.className = 'notes-folder-count';
-      c.textContent = count === 1 ? '1 text' : `${count} texts`;
-      row.appendChild(t);
-      row.appendChild(c);
-      row.appendChild(svgIcon('right', 16));
-      row.addEventListener('click', (e) => { e.stopPropagation(); notesOpenFolder = name; renderNotesSidebar(); });
-      notesSidebar.appendChild(row);
-    });
-  }
-
-  const shown = notes
-    .map((note, idx) => ({ note, idx }))
-    .filter(({ note }) => folderOf(note) === (notesOpenFolder || ''));
-
-  if (notes.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'notes-empty';
-    empty.innerText = 'No longer texts yet';
-    notesSidebar.appendChild(empty);
-  } else {
-    shown.forEach(({ note, idx }) => {
-      const item = document.createElement('div');
-      item.className = 'notes-item notes-long';
-
-      const titleEl = document.createElement('span');
-      titleEl.className = 'notes-item-title';
-      const tName = document.createElement('span');
-      tName.className = 'notes-long-title';
-      tName.textContent = note.title;
-      const tPrev = document.createElement('span');
-      tPrev.className = 'notes-long-preview';
-      tPrev.textContent = (note.text || '').split('\n')[0];
-      titleEl.appendChild(tName);
-      if (tPrev.textContent) titleEl.appendChild(tPrev);
-      titleEl.title = note.text || '';
-      titleEl.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        const ok = await copyText(note.text);
-        if (ok) {
-          titleEl.classList.add('copied');
-          setTimeout(() => titleEl.classList.remove('copied'), 400);
-        }
-      });
-
-      const editBtn = document.createElement('button');
-      editBtn.className = 'notes-edit-btn';
-      editBtn.title = 'Edit note';
-      editBtn.innerText = '✏';
-      editBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const existing = item.nextSibling;
-        if (existing && existing.classList && existing.classList.contains('notes-edit-form')) {
-          existing.remove(); return;
-        }
-        const form = document.createElement('div');
-        form.className = 'quick-copy-form notes-edit-form';
-
-        const titleInput = document.createElement('input');
-        titleInput.type = 'text';
-        titleInput.className = 'note-form-input';
-        titleInput.value = note.title;
-
-        const textArea = document.createElement('textarea');
-        textArea.className = 'note-form-textarea';
-        textArea.rows = 5;
-        textArea.value = note.text;
-
-        const folderInput = makeFolderInput(folderOf(note));
-
-        const btnRow = document.createElement('div');
-        btnRow.className = 'note-form-btns';
-
-        const saveBtn = document.createElement('button');
-        saveBtn.className = 'note-form-save';
-        saveBtn.innerText = 'Save';
-        saveBtn.addEventListener('click', (e2) => {
-          e2.stopPropagation();
-          const newTitle = titleInput.value.trim();
-          const newText  = textArea.value.trim();
-          if (!newTitle) { titleInput.focus(); return; }
-          const current = getNotes();
-          const folder = folderInput.value.trim();
-          current[idx] = { title: newTitle, text: newText, ...(folder ? { folder } : {}) };
-          saveNotes(current);
-          renderNotesSidebar();
-        });
-
-        const cancelBtn = document.createElement('button');
-        cancelBtn.className = 'note-form-cancel';
-        cancelBtn.innerText = 'Cancel';
-        cancelBtn.addEventListener('click', (e2) => { e2.stopPropagation(); form.remove(); });
-
-        btnRow.appendChild(saveBtn);
-        btnRow.appendChild(cancelBtn);
-        form.appendChild(titleInput);
-        form.appendChild(textArea);
-        form.appendChild(folderInput);
-        form.appendChild(btnRow);
-        item.after(form);
-        titleInput.focus();
-      });
-
-      const delBtn = document.createElement('button');
-      delBtn.className = 'notes-delete-btn';
-      delBtn.title = 'Delete note';
-      delBtn.innerText = '×';
-      delBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const current = getNotes();
-        current.splice(idx, 1);
-        saveNotes(current);
-        renderNotesSidebar();
-      });
-
-      item.appendChild(titleEl);
-      item.appendChild(editBtn);
-      item.appendChild(delBtn);
-      notesSidebar.appendChild(item);
-    });
-  }
-
-  if (hasOwnQuick) {
-    const legend = document.createElement('div');
-    legend.className = 'notes-legend';
-    const star = svgIcon('star', 13);
-    star.classList.add('own-star');
-    legend.appendChild(star);
-    legend.appendChild(document.createTextNode('Added by you. Kept when the team list is updated.'));
-    notesSidebar.appendChild(legend);
-  }
-}
-
-// Folder field for longer texts, with the existing folders as suggestions.
-function makeFolderInput(value) {
-  const input = document.createElement('input');
-  input.type = 'text';
-  input.className = 'note-form-input';
-  input.placeholder = 'Folder (optional)';
-  input.value = value || '';
-  const listId = 'notesFolderList';
-  let list = document.getElementById(listId);
-  if (!list) {
-    list = document.createElement('datalist');
-    list.id = listId;
-    document.body.appendChild(list);
-  }
-  list.innerHTML = '';
-  [...new Set(getNotes().map((n) => (n.folder || '').trim()).filter(Boolean))].forEach((f) => {
-    const o = document.createElement('option');
-    o.value = f;
-    list.appendChild(o);
-  });
-  input.setAttribute('list', listId);
-  return input;
-}
-
-function openNoteForm() {
-  closeNoteForm(); // remove any existing form first
-
-  noteFormEl = document.createElement('div');
-  noteFormEl.id = 'noteForm';
-
-  const titleInput = document.createElement('input');
-  titleInput.type = 'text';
-  titleInput.className = 'note-form-input';
-  titleInput.placeholder = 'Title...';
-
-  const textArea = document.createElement('textarea');
-  textArea.className = 'note-form-textarea';
-  textArea.placeholder = 'Text...';
-  textArea.rows = 5;
-
-  const folderInput = makeFolderInput(notesOpenFolder || '');
-
-  const btnRow = document.createElement('div');
-  btnRow.className = 'note-form-btns';
-
-  const saveBtn = document.createElement('button');
-  saveBtn.className = 'note-form-save';
-  saveBtn.innerText = 'Save';
-  saveBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const title = titleInput.value.trim();
-    const text  = textArea.value.trim();
-    if (!title) { titleInput.focus(); return; }
-    const notes = getNotes();
-    const folder = folderInput.value.trim();
-    notes.push({ title, text, ...(folder ? { folder } : {}) });
-    saveNotes(notes);
-    closeNoteForm();
-    renderNotesSidebar();
-  });
-
-  const cancelBtn = document.createElement('button');
-  cancelBtn.className = 'note-form-cancel';
-  cancelBtn.innerText = 'Cancel';
-  cancelBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    closeNoteForm();
-  });
-
-  btnRow.appendChild(saveBtn);
-  btnRow.appendChild(cancelBtn);
-  noteFormEl.appendChild(titleInput);
-  noteFormEl.appendChild(textArea);
-  noteFormEl.appendChild(folderInput);
-  noteFormEl.appendChild(btnRow);
-
-  // Open the form inside the Notes menu, under "Longer texts", when the
-  // menu is open; otherwise below the dates as before.
-  const heads = notesSidebar ? notesSidebar.querySelectorAll('.section-head') : [];
-  const oldDate = document.getElementById('oldDate');
-  if (heads.length > 1) {
-    heads[1].after(noteFormEl);
-  } else if (oldDate) {
-    oldDate.after(noteFormEl);
-  }
-
-  titleInput.focus();
+  openToolPanel('notes');
 }
 
 function closeNoteForm() {
@@ -2605,8 +2143,8 @@ function collectSearchItems() {
     add('Log line', shortLabel, fullMessage, 'copy', () => copyText(buildLogLine(fullMessage))));
   getQuickCopy().forEach(({ label, text }) =>
     add('Quick copy', label, text, 'copy', () => copyText(text)));
-  getNotes().forEach((note) =>
-    add('Note', note.title, note.text, 'copy', () => copyText(note.text)));
+  getAllTexts().forEach((t) =>
+    add(t.own ? 'Note' : 'Text', t.title, textPath(t) + ' \u00b7 ' + t.text, 'copy', () => copyText(t.text)));
   getFormulasLinks().forEach((item) => {
     const where = [formulaGroupOf(item), formulaSubgroupOf(item)].filter(Boolean).join(' \u203a ');
     add('Formulas', item.name, where, 'open', () => openLink(item.url));
@@ -3071,6 +2609,17 @@ function applyUpdateInfo(parsed, foundKeys) {
       });
     } else if (mode === 'labelText') {
       toStore = raw.map(([label, text]) => ({ label, text }));
+    } else if (mode === 'library') {
+      // Team texts replace the old team texts. The user's own texts are in
+      // logger_notes, which no update touches.
+      toStore = raw.map(([title, text, library, folder]) => {
+        const entry = { title: String(title || ''), text: String(text || '') };
+        const lib = String(library || '').trim();
+        const fol = String(folder || '').trim();
+        if (lib) entry.library = lib;
+        if (lib && fol) entry.folder = fol;
+        return entry;
+      });
     } else if (mode === 'string') {
       localStorage.setItem(storageKey, raw);
       return;
@@ -3155,6 +2704,9 @@ function iconPath(name) {
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   upload: '<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>',
   ext:    '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  pen:    '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+  chev:   '<path d="m6 9 6 6 6-6"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',
   };
   return ICON_PATHS[name] || '';
 }
@@ -3259,7 +2811,7 @@ function syncHeaderState() {
   const menu = whitelabelSidebar ? 'Whitelabel'
             : handbookSidebar   ? 'Hand-book'
             : formulasSidebar   ? 'Formulas'
-            : notesSidebar      ? 'Notes'
+            : (notesSidebar || toolPanelKey === 'notes') ? 'Notes'
             : (toolsSidebar || phoneticSidebar || (toolPanelKey && toolPanelKey !== 'settings')) ? 'Tools'
             : null;
   const onHome = !toolPanelKey;
@@ -3294,6 +2846,7 @@ const TOOL_PANELS = {
   compare:  { title: 'Compare text',   desc: 'Paste two texts to see what changed between them.' },
   update:   { title: 'Update Info',    desc: 'Paste the team JSON and press Apply. Your own entries are kept.' },
   settings: { title: 'Settings',       desc: '' },
+  notes:    { title: 'Notes',          desc: '' },
 };
 
 function openToolPanel(key) {
@@ -3311,7 +2864,8 @@ function openToolPanel(key) {
 
   const head = document.createElement('div');
   head.className = 'tool-panel-head';
-  if (key !== 'settings') {
+  const isTool = key !== 'settings' && key !== 'notes';
+  if (isTool) {
     const back = document.createElement('button');
     back.className = 'tool-panel-btn';
     back.title = 'Back to Tools';
@@ -3322,7 +2876,7 @@ function openToolPanel(key) {
   }
   const titles = document.createElement('div');
   titles.className = 'tool-panel-titles';
-  if (key !== 'settings') {
+  if (isTool) {
     const kicker = document.createElement('span');
     kicker.className = 'tool-panel-kicker';
     kicker.textContent = 'Tools';
@@ -3339,8 +2893,11 @@ function openToolPanel(key) {
   close.setAttribute('aria-label', 'Close');
   close.appendChild(svgIcon('x', 18));
   close.addEventListener('click', (e) => { e.stopPropagation(); goHome(); });
+  const helpText = TOOL_HELP[info.title] ? makeHelpText(TOOL_HELP[info.title]) : null;
+  if (helpText) head.appendChild(makeHelpButton(info.title, helpText));
   head.appendChild(close);
   toolPanelEl.appendChild(head);
+  if (helpText) toolPanelEl.appendChild(helpText);
 
   if (info.desc) {
     const d = document.createElement('p');
@@ -3368,6 +2925,10 @@ function openToolPanel(key) {
     body.appendChild(updateInfoFormEl);
   } else if (key === 'settings') {
     body.appendChild(buildSettingsBody());
+  } else if (key === 'notes') {
+    notesPanelBody = body;
+    notesView = { lib: null, folder: null, query: '' };
+    renderNotesPanel();
   }
 
   window.scrollTo({ top: 0 });
@@ -3391,6 +2952,8 @@ function closeToolPanel() {
   const iban = document.getElementById('ibanPanel');
   if (iban) iban.innerHTML = '';
   if (toolPanelKey === 'update') closeUpdateInfoForm();
+  notesPanelBody = null;
+  closeNoteForm();
   toolPanelEl.remove();
   toolPanelEl = null;
   toolPanelKey = null;
@@ -3595,4 +3158,559 @@ function restoreBackup(file) {
     showToast('Backup restored', `${keys.length} entries loaded`, 'success');
   };
   reader.readAsText(file);
+}
+
+
+// =====================================================================
+// Tool help — the "?" next to each tool
+// =====================================================================
+// Short introductions, keyed by the tool's name as shown in the menu.
+// Custom tools have none unless one is added here.
+const TOOL_HELP = {
+  'ABC':
+    'The German spelling alphabet (one word per letter). Use it to spell names, ' +
+    'street names or meter numbers clearly on the phone.',
+  'MP Calculator':
+    'Enter the monthly prepayment (MP, gross), the base price (GP, net per month) and the ' +
+    'work price (AP, net in ct/kWh). It works out how many kWh a year that prepayment covers, ' +
+    'so you can see whether a customer\u2019s Abschlag fits their consumption.',
+  'IBAN Validator':
+    'Type or paste an IBAN. It checks the country, the length and the check digits, and shows ' +
+    'the IBAN in groups of four. Copy gives you the IBAN without spaces.',
+  'Compare text':
+    'Paste two texts, for example a meter number from the customer and one from the system. ' +
+    'The differences are highlighted. \u201cIgnore spaces\u201d and \u201cIgnore case\u201d decide what counts as a difference.',
+  'Update Info':
+    'Loads the team\u2019s current lists (log lines, links, forms, quick copy and more). Copy the ' +
+    'JSON from the Confluence page, paste it here and press Apply. Entries you added yourself are kept.',
+};
+
+function makeHelpText(text) {
+  const p = document.createElement('p');
+  p.className = 'help-text';
+  p.textContent = text;
+  p.hidden = true;
+  p.id = 'help-' + Math.random().toString(36).slice(2, 9);
+  return p;
+}
+
+function makeHelpButton(toolName, helpEl) {
+  const b = document.createElement('button');
+  b.className = 'help-btn';
+  b.textContent = '?';
+  b.title = 'What does ' + toolName + ' do?';
+  b.setAttribute('aria-label', 'What does ' + toolName + ' do?');
+  b.setAttribute('aria-expanded', 'false');
+  b.setAttribute('aria-controls', helpEl.id);
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    helpEl.hidden = !helpEl.hidden;
+    b.setAttribute('aria-expanded', helpEl.hidden ? 'false' : 'true');
+  });
+  return b;
+}
+
+
+// =====================================================================
+// Notes panel — Quick copy chips + libraries of longer texts
+// =====================================================================
+// Longer texts come from two places:
+//   team texts  logger_text_library  set by Update Info ("textLibrary"),
+//                                     maintained in Mnemosyne; read-only here
+//   own texts   logger_notes          added in the popup; starred; never
+//                                     touched by an update
+// Both have a library and an optional folder. Own texts without a library
+// go to "My texts"; team texts without one go to "General".
+var notesPanelBody, notesContentEl;
+var notesView = { lib: null, folder: null, query: '' };
+const TEXT_LIBRARY_KEY = 'logger_text_library';
+const MY_LIBRARY = 'My texts';
+const TEAM_DEFAULT_LIBRARY = 'General';
+
+function getTeamTexts() {
+  try {
+    const v = JSON.parse(localStorage.getItem(TEXT_LIBRARY_KEY) || '[]');
+    return Array.isArray(v) ? v : [];
+  } catch { return []; }
+}
+
+function getAllTexts() {
+  const team = getTeamTexts().map((t, i) => ({
+    title: t.title || '', text: t.text || '',
+    library: (t.library || '').trim() || TEAM_DEFAULT_LIBRARY,
+    folder: (t.folder || '').trim(), own: false, idx: i,
+  }));
+  const mine = getNotes().map((n, i) => ({
+    title: n.title || '', text: n.text || '',
+    library: (n.library || '').trim() || MY_LIBRARY,
+    folder: (n.folder || '').trim(), own: true, idx: i,
+  }));
+  return team.concat(mine);
+}
+
+function textPath(t) {
+  return t.folder ? `${t.library} \u203a ${t.folder}` : t.library;
+}
+
+// Library names in the order they first appear (team first); "My texts"
+// is always offered so there is somewhere to add your own.
+function libraryNames(texts) {
+  const names = [];
+  texts.forEach((t) => { if (!names.includes(t.library)) names.push(t.library); });
+  if (!names.includes(MY_LIBRARY)) names.push(MY_LIBRARY);
+  return names;
+}
+
+function renderNotesPanel() {
+  const root = notesPanelBody;
+  if (!root) return;
+  root.innerHTML = '';
+
+  const searchWrap = document.createElement('label');
+  searchWrap.className = 'notes-search';
+  searchWrap.appendChild(svgIcon('search', 16));
+  const search = document.createElement('input');
+  search.type = 'search';
+  search.placeholder = 'Search quick copy and texts\u2026';
+  search.setAttribute('aria-label', 'Search quick copy and texts');
+  search.value = notesView.query;
+  search.addEventListener('input', () => { notesView.query = search.value; renderNotesContent(); });
+  searchWrap.appendChild(search);
+  root.appendChild(searchWrap);
+
+  notesContentEl = document.createElement('div');
+  notesContentEl.className = 'notes-content';
+  root.appendChild(notesContentEl);
+  renderNotesContent();
+}
+
+function renderNotesContent() {
+  const root = notesContentEl;
+  if (!root) return;
+  root.innerHTML = '';
+  closeNoteForm();
+  const texts = getAllTexts();
+
+  // ── Search results ──
+  const terms = normalizeForSearch(notesView.query).split(/\s+/).filter(Boolean);
+  if (terms.length) {
+    const hit = (...parts) => {
+      const all = normalizeForSearch(parts.join(' '));
+      return terms.every((t) => all.includes(t));
+    };
+    const quick = getQuickCopy().map((q, idx) => ({ q, idx })).filter(({ q }) => hit(q.label, q.text));
+    const found = texts.filter((t) => hit(t.title, t.text, t.library, t.folder));
+    if (quick.length) {
+      root.appendChild(makeSectionHead('Quick copy'));
+      const wrap = document.createElement('div');
+      wrap.className = 'qc-chips';
+      quick.forEach(({ q, idx }) => wrap.appendChild(makeQuickChip(q, idx)));
+      root.appendChild(wrap);
+    }
+    if (found.length) {
+      root.appendChild(makeSectionHead('Texts'));
+      found.forEach((t) => root.appendChild(makeTextRow(t, true)));
+    }
+    if (!quick.length && !found.length) {
+      root.appendChild(notesEmpty(`No matches for \u201c${notesView.query.trim()}\u201d`));
+    }
+    return;
+  }
+
+  // ── Inside a library (and maybe a folder) ──
+  if (notesView.lib) {
+    const inLib = texts.filter((t) => t.library === notesView.lib);
+    const back = makeNavRow('left', notesView.folder ? notesView.lib : 'All libraries', () => {
+      if (notesView.folder) notesView.folder = null; else notesView.lib = null;
+      renderNotesContent();
+    });
+    back.classList.add('notes-back');
+    root.appendChild(back);
+
+    const newBtn = makePill('plus', 'New', 'Add a text here');
+    const head = makeSectionHead(notesView.folder || notesView.lib, newBtn);
+    head.classList.add('notes-place-head');
+    root.appendChild(head);
+    newBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openTextForm(head, null, { library: notesView.lib, folder: notesView.folder || '' });
+    });
+
+    if (!notesView.folder) {
+      const folders = [];
+      inLib.forEach((t) => { if (t.folder && !folders.includes(t.folder)) folders.push(t.folder); });
+      folders.forEach((f) => {
+        const n = inLib.filter((t) => t.folder === f).length;
+        root.appendChild(makeNavRow('folder', f, () => { notesView.folder = f; renderNotesContent(); }, countLabel(n)));
+      });
+    }
+    const here = inLib.filter((t) => t.folder === (notesView.folder || ''));
+    here.forEach((t) => root.appendChild(makeTextRow(t, false)));
+    if (!here.length && !(notesView.folder ? false : inLib.some((t) => t.folder))) {
+      root.appendChild(notesEmpty(notesView.lib === MY_LIBRARY
+        ? 'No texts yet. Press New to add your first one.'
+        : 'Nothing here yet.'));
+    }
+    return;
+  }
+
+  // ── Start: Quick copy, then the libraries ──
+  renderQuickCopySection(root);
+
+  const newBtn = makePill('plus', 'New', 'Add a longer text');
+  const libHead = makeSectionHead('Libraries', newBtn);
+  root.appendChild(libHead);
+  root.appendChild(notesHint('Longer texts and emails. Team libraries come with Update Info.'));
+  newBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openTextForm(libHead, null, { library: MY_LIBRARY, folder: '' });
+  });
+  libraryNames(texts).forEach((name) => {
+    const n = texts.filter((t) => t.library === name).length;
+    const row = makeNavRow('book', name, () => { notesView.lib = name; notesView.folder = null; renderNotesContent(); }, countLabel(n));
+    if (texts.some((t) => t.library === name && t.own)) {
+      const star = svgIcon('star', 13);
+      star.classList.add('own-star');
+      star.title = 'Has texts you added';
+      row.querySelector('.notes-nav-name').appendChild(star);
+    }
+    root.appendChild(row);
+  });
+
+  const legend = document.createElement('div');
+  legend.className = 'notes-legend';
+  const star = svgIcon('star', 13);
+  star.classList.add('own-star');
+  legend.appendChild(star);
+  legend.appendChild(document.createTextNode('Added by you. Kept when the team lists are updated.'));
+  root.appendChild(legend);
+}
+
+function countLabel(n) { return n === 1 ? '1 text' : `${n} texts`; }
+
+function notesEmpty(text) {
+  const d = document.createElement('div');
+  d.className = 'notes-empty';
+  d.textContent = text;
+  return d;
+}
+
+function notesHint(text) {
+  const d = document.createElement('div');
+  d.className = 'notes-hint';
+  d.textContent = text;
+  return d;
+}
+
+function makePill(icon, label, title) {
+  const b = document.createElement('button');
+  b.className = 'pill-btn';
+  b.title = title || label;
+  b.appendChild(svgIcon(icon, 14));
+  b.appendChild(document.createTextNode(label));
+  return b;
+}
+
+// A clickable row that opens a library or folder (or goes back).
+function makeNavRow(icon, name, onOpen, meta) {
+  const row = document.createElement('button');
+  row.className = 'notes-nav';
+  row.appendChild(svgIcon(icon, 18));
+  const n = document.createElement('span');
+  n.className = 'notes-nav-name';
+  n.textContent = name;
+  row.appendChild(n);
+  if (meta) {
+    const m = document.createElement('span');
+    m.className = 'notes-nav-meta';
+    m.textContent = meta;
+    row.appendChild(m);
+  }
+  if (icon !== 'left') row.appendChild(svgIcon('right', 16));
+  row.addEventListener('click', (e) => { e.stopPropagation(); onOpen(); });
+  return row;
+}
+
+// ── Quick copy ───────────────────────────────────────────────────────
+function renderQuickCopySection(root) {
+  const add = makePill('plus', 'Add', 'Add a quick-copy text');
+  const head = makeSectionHead('Quick copy', add);
+  root.appendChild(head);
+  root.appendChild(notesHint('Short texts you use all the time. One click copies.'));
+  const wrap = document.createElement('div');
+  wrap.className = 'qc-chips';
+  const items = getQuickCopy();
+  items.forEach((q, idx) => wrap.appendChild(makeQuickChip(q, idx)));
+  if (!items.length) wrap.appendChild(notesEmpty('No quick-copy texts yet'));
+  root.appendChild(wrap);
+
+  add.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const form = makeEntryForm([
+      { key: 'label', placeholder: 'Label shown on the chip' },
+      { key: 'text',  placeholder: 'Text to copy', area: 3 },
+    ], {}, (v) => {
+      if (!v.text) return 'text';
+      const current = getQuickCopy();
+      // custom: true keeps it through the next Update Info (merge-custom.js)
+      current.push({ label: v.label, text: v.text, custom: true });
+      saveQuickCopy(current);
+      renderNotesContent();
+    });
+    showNoteForm(form, head);
+  });
+}
+
+function makeQuickChip(q, idx) {
+  const row = document.createElement('div');
+  row.className = 'notes-item qc-chip';
+  row.title = q.text;
+  if (q.custom) {
+    const star = svgIcon('star', 13);
+    star.classList.add('own-star');
+    star.title = 'Added by you';
+    row.appendChild(star);
+  }
+  const label = document.createElement('span');
+  label.className = 'notes-item-title';
+  label.textContent = q.label;
+  label.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    if (await copyText(q.text)) {
+      row.classList.add('copied');
+      setTimeout(() => row.classList.remove('copied'), 600);
+    }
+  });
+  row.appendChild(label);
+
+  const edit = document.createElement('button');
+  edit.className = 'notes-edit-btn';
+  edit.title = 'Edit';
+  edit.appendChild(svgIcon('pen', 12));
+  edit.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const form = makeEntryForm([
+      { key: 'label', placeholder: 'Label shown on the chip' },
+      { key: 'text',  placeholder: 'Text to copy', area: 3 },
+    ], { label: q.label, text: q.text }, (v) => {
+      const current = getQuickCopy();
+      // Keep the custom flag, so editing doesn't turn your own entry into
+      // a shared one that the next update would overwrite.
+      current[idx] = { label: v.label, text: v.text, ...(current[idx] && current[idx].custom ? { custom: true } : {}) };
+      saveQuickCopy(current);
+      renderNotesContent();
+    });
+    showNoteForm(form, row);
+  });
+  const del = document.createElement('button');
+  del.className = 'notes-delete-btn';
+  del.title = 'Remove';
+  del.appendChild(svgIcon('x', 12));
+  del.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!confirm(`Remove \u201c${q.label}\u201d from Quick copy?`)) return;
+    const current = getQuickCopy();
+    current.splice(idx, 1);
+    saveQuickCopy(current);
+    renderNotesContent();
+  });
+  row.appendChild(edit);
+  row.appendChild(del);
+  return row;
+}
+
+// ── Longer texts ─────────────────────────────────────────────────────
+function makeTextRow(t, showPath) {
+  const box = document.createElement('div');
+  box.className = 'text-row' + (t.own ? ' own' : '');
+
+  const main = document.createElement('button');
+  main.className = 'text-row-main';
+  main.title = 'Copy';
+  const top = document.createElement('span');
+  top.className = 'text-row-title';
+  top.textContent = t.title || '(no title)';
+  if (t.own) {
+    const star = svgIcon('star', 13);
+    star.classList.add('own-star');
+    star.title = 'Added by you';
+    top.appendChild(star);
+  }
+  const sub = document.createElement('span');
+  sub.className = 'text-row-preview';
+  sub.textContent = showPath ? textPath(t) : (t.text || '').split('\n')[0];
+  main.appendChild(top);
+  main.appendChild(sub);
+  main.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    if (await copyText(t.text)) {
+      box.classList.add('copied');
+      setTimeout(() => box.classList.remove('copied'), 600);
+    }
+  });
+
+  const actions = document.createElement('div');
+  actions.className = 'text-row-actions';
+  const full = document.createElement('pre');
+  full.className = 'text-row-full';
+  full.textContent = t.text;
+  full.hidden = true;
+  const more = document.createElement('button');
+  more.className = 'text-row-btn';
+  more.title = 'Show the whole text';
+  more.setAttribute('aria-expanded', 'false');
+  more.appendChild(svgIcon('chev', 16));
+  more.addEventListener('click', (e) => {
+    e.stopPropagation();
+    full.hidden = !full.hidden;
+    more.setAttribute('aria-expanded', full.hidden ? 'false' : 'true');
+    box.classList.toggle('open', !full.hidden);
+  });
+  actions.appendChild(more);
+
+  if (t.own) {
+    const edit = document.createElement('button');
+    edit.className = 'text-row-btn';
+    edit.title = 'Edit';
+    edit.appendChild(svgIcon('pen', 14));
+    edit.addEventListener('click', (e) => { e.stopPropagation(); openTextForm(box, t.idx, t); });
+    const del = document.createElement('button');
+    del.className = 'text-row-btn danger';
+    del.title = 'Delete';
+    del.appendChild(svgIcon('x', 14));
+    del.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!confirm(`Delete \u201c${t.title}\u201d?`)) return;
+      const notes = getNotes();
+      notes.splice(t.idx, 1);
+      saveNotes(notes);
+      renderNotesContent();
+    });
+    actions.appendChild(edit);
+    actions.appendChild(del);
+  }
+
+  const line = document.createElement('div');
+  line.className = 'text-row-line';
+  line.appendChild(main);
+  line.appendChild(actions);
+  box.appendChild(line);
+  box.appendChild(full);
+  return box;
+}
+
+// Add (idx null) or edit (idx = position in logger_notes) one of your texts.
+function openTextForm(anchor, idx, values) {
+  const texts = getAllTexts();
+  const libs = libraryNames(texts);
+  const form = makeEntryForm([
+    { key: 'title',   placeholder: 'Title' },
+    { key: 'library', placeholder: 'Library', list: libs },
+    { key: 'folder',  placeholder: 'Folder (optional)',
+      list: () => [...new Set(texts.filter((t) => t.library === (form._get('library') || MY_LIBRARY) && t.folder).map((t) => t.folder))] },
+    { key: 'text',    placeholder: 'Text (emails and long answers welcome)', area: 9 },
+  ], {
+    title: idx == null ? '' : values.title,
+    library: values.library || MY_LIBRARY,
+    folder: values.folder || '',
+    text: idx == null ? '' : values.text,
+  }, (v) => {
+    if (!v.text) return 'text';
+    const library = v.library || MY_LIBRARY;
+    const entry = { title: v.title, text: v.text };
+    if (library !== MY_LIBRARY) entry.library = library;
+    if (v.folder) entry.folder = v.folder;
+    const notes = getNotes();
+    if (idx == null) notes.push(entry); else notes[idx] = entry;
+    saveNotes(notes);
+    notesView.query = '';
+    notesView.lib = library;
+    notesView.folder = v.folder || null;
+    renderNotesPanel();
+  });
+  showNoteForm(form, anchor);
+}
+
+// A small form with Save / Cancel. fields: { key, placeholder, area?: rows,
+// list?: [values] | () => [values] }. onSave(values) may return a field key
+// to put the cursor back into that field instead of saving.
+function makeEntryForm(fields, values, onSave) {
+  const form = document.createElement('div');
+  form.className = 'entry-form';
+  const inputs = {};
+  fields.forEach((f) => {
+    let el;
+    if (f.area) {
+      el = document.createElement('textarea');
+      el.rows = f.area;
+      el.className = 'entry-input entry-area';
+    } else {
+      el = document.createElement('input');
+      el.type = 'text';
+      el.className = 'entry-input';
+    }
+    el.placeholder = f.placeholder;
+    el.setAttribute('aria-label', f.placeholder);
+    el.value = values[f.key] || '';
+    if (f.list) {
+      const dl = document.createElement('datalist');
+      dl.id = 'dl-' + f.key + '-' + Math.random().toString(36).slice(2, 7);
+      const fill = () => {
+        dl.innerHTML = '';
+        (typeof f.list === 'function' ? f.list() : f.list).forEach((v) => {
+          const o = document.createElement('option');
+          o.value = v;
+          dl.appendChild(o);
+        });
+      };
+      // A list given as a function depends on other fields (folders of the
+      // chosen library), so it is filled when the field is focused.
+      if (typeof f.list !== 'function') fill();
+      el.addEventListener('focus', fill);
+      el.setAttribute('list', dl.id);
+      form.appendChild(dl);
+    }
+    // Enter in a one-line field saves; in the text area it adds a new line.
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !f.area) { e.preventDefault(); e.stopPropagation(); save(); }
+      if (e.key === 'Enter' && f.area) e.stopPropagation();
+    });
+    inputs[f.key] = el;
+    form.appendChild(el);
+  });
+  form._get = (k) => (inputs[k] ? inputs[k].value.trim() : '');
+
+  const btns = document.createElement('div');
+  btns.className = 'note-form-btns';
+  const saveBtn = document.createElement('button');
+  saveBtn.className = 'note-form-save';
+  saveBtn.textContent = 'Save';
+  const cancel = document.createElement('button');
+  cancel.className = 'note-form-cancel';
+  cancel.textContent = 'Cancel';
+  function save() {
+    const v = {};
+    Object.keys(inputs).forEach((k) => { v[k] = inputs[k].value.trim(); });
+    // Text areas keep their line breaks, only the ends are trimmed.
+    fields.forEach((f) => { if (f.area) v[f.key] = inputs[f.key].value.replace(/^\s+|\s+$/g, ''); });
+    if (!v[fields[0].key]) { inputs[fields[0].key].focus(); return; }
+    const missing = onSave(v);
+    if (missing && inputs[missing]) inputs[missing].focus();
+    else closeNoteForm();
+  }
+  saveBtn.addEventListener('click', (e) => { e.stopPropagation(); save(); });
+  cancel.addEventListener('click', (e) => { e.stopPropagation(); closeNoteForm(); });
+  btns.appendChild(saveBtn);
+  btns.appendChild(cancel);
+  form.appendChild(btns);
+  return form;
+}
+
+// One form at a time; it sits under the row or heading it belongs to.
+function showNoteForm(form, anchor) {
+  closeNoteForm();
+  noteFormEl = form;
+  anchor.after(form);
+  const first = form.querySelector('input, textarea');
+  if (first) first.focus();
 }

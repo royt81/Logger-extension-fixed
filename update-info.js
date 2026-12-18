@@ -19,6 +19,9 @@
 //                   (formulasLinks may add a 3rd/4th element — category and
 //                   sub-category — see a-lists.js for the full shape)
 // mode 'labelText'→ [label, text] tuples → [{label, text}, ...]
+// mode 'library'  → [title, text, library, folder] tuples → [{title, text, library, folder}, ...]
+//                   (team texts for the Notes libraries; the user's own texts
+//                   live in logger_notes and are never touched by an update)
 const SCHEMA = {
   logCode:          { label: 'Log Code (RC tag)',    storageKey: 'logger_log_code',        mode: 'string' },
   logEntries:       { label: 'Logger entries',      storageKey: 'logger_logentries',      mode: 'raw' },
@@ -29,6 +32,7 @@ const SCHEMA = {
   phoneticAlphabet: { label: 'Phonetic alphabet',    storageKey: 'logger_phonetic',        mode: 'raw' },
   copyPasteMenu:    { label: 'Copy/Paste menu',      storageKey: 'logger_quick_copy',      mode: 'labelText' },
   customTools:      { label: 'Custom tools',         storageKey: 'logger_tools_custom',    mode: 'nameUrl' },
+  textLibrary:      { label: 'Text library',         storageKey: 'logger_text_library',    mode: 'library' },
 };
 
 const DATA_UPDATED_KEY = 'logger_data_updated_at';
@@ -266,6 +270,8 @@ function applyUpdate() {
       });
     } else if (mode === 'labelText') {
       toStore = raw.map(([label, text]) => ({ label, text }));
+    } else if (mode === 'library') {
+      toStore = raw.map(libraryEntryFromTuple);
     } else if (mode === 'string') {
       localStorage.setItem(storageKey, raw);
       return;
@@ -320,4 +326,15 @@ function escapeHtml(str) {
   const div = document.createElement('div');
   div.textContent = str;
   return div.innerHTML;
+}
+
+// [title, text, library, folder] → { title, text, library?, folder? }.
+// A folder without a library is dropped, like a Formulas sub-category.
+function libraryEntryFromTuple([title, text, library, folder]) {
+  const entry = { title: String(title || ''), text: String(text || '') };
+  const lib = String(library || '').trim();
+  const fol = String(folder || '').trim();
+  if (lib) entry.library = lib;
+  if (lib && fol) entry.folder = fol;
+  return entry;
 }
