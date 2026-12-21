@@ -2701,3 +2701,28 @@ body {
 #eventList .item.just-copied { background: var(--row-copied); }
 .item-prefix { font-weight: 400; color: var(--txt2); }
 .item-text-plain .item-prefix { color: var(--txt3); }
+
+/* v1.6.3 · striped rows (gray / blue) in Whitelabel, Hand-book, Formulas and Notes,
+   same colours as the log lines */
+:is(#whitelabelSidebar, #handbookSidebar, #formulasSidebar) :is(.notes-item, .formulas-group-row),
+.notes-content :is(.text-row, .notes-nav:not(.notes-back)) {
+  border-radius: 9px;
+  border-bottom: 0;
+  margin-bottom: 4px;
+}
+:is(#whitelabelSidebar, #handbookSidebar, #formulasSidebar) :is(.notes-item, .formulas-group-row):nth-child(odd of .notes-item, .formulas-group-row),
+.notes-content :is(.text-row, .notes-nav:not(.notes-back)):nth-child(odd of .text-row, .notes-nav:not(.notes-back)) {
+  background: var(--row-a);
+}
+:is(#whitelabelSidebar, #handbookSidebar, #formulasSidebar) :is(.notes-item, .formulas-group-row):nth-child(even of .notes-item, .formulas-group-row),
+.notes-content :is(.text-row, .notes-nav:not(.notes-back)):nth-child(even of .text-row, .notes-nav:not(.notes-back)) {
+  background: var(--row-b);
+}
+:is(#whitelabelSidebar, #handbookSidebar, #formulasSidebar) :is(.notes-item, .formulas-group-row):nth-child(odd of .notes-item, .formulas-group-row):hover,
+.notes-content :is(.text-row, .notes-nav:not(.notes-back)):nth-child(odd of .text-row, .notes-nav:not(.notes-back)):hover {
+  background: var(--row-a-h);
+}
+:is(#whitelabelSidebar, #handbookSidebar, #formulasSidebar) :is(.notes-item, .formulas-group-row):nth-child(even of .notes-item, .formulas-group-row):hover,
+.notes-content :is(.text-row, .notes-nav:not(.notes-back)):nth-child(even of .text-row, .notes-nav:not(.notes-back)):hover {
+  background: var(--row-b-h);
+}
