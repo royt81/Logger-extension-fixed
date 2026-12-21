@@ -2726,3 +2726,14 @@ body {
 .notes-content :is(.text-row, .notes-nav:not(.notes-back)):nth-child(even of .text-row, .notes-nav:not(.notes-back)):hover {
   background: var(--row-b-h);
 }
+
+/* v1.6.4 · compact header: slimmer Home / Settings / initials, smaller logo */
+#homeBtn, .header-icon-btn, #initialsBtn { height: 30px; border-radius: 10px; border-width: 1px; }
+#homeBtn { gap: 5px; padding: 0 11px 0 9px; font-size: 12.5px; }
+#homeBtn svg { width: 15px; height: 15px; }
+.header-icon-btn { width: 30px; }
+.header-icon-btn svg { width: 15px; height: 15px; }
+#initialsBtn { min-width: 36px; padding: 0 8px; font-size: 12px; }
+.app-mark { width: 20px; height: 20px; border-radius: 6px; }
+.app-mark::after { inset: 6px; }
+.app-name { font-size: 15px; }
