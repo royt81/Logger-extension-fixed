@@ -2737,3 +2737,14 @@ body {
 .app-mark { width: 20px; height: 20px; border-radius: 6px; }
 .app-mark::after { inset: 6px; }
 .app-name { font-size: 15px; }
+
+/* v1.6.5 · Quick copy: each row of the 2-column grid in its own colour (gray / blue) */
+.qc-grid .notes-item.qc-chip { border-color: transparent; }
+.qc-grid .qc-chip:nth-child(4n+1 of .qc-chip),
+.qc-grid .qc-chip:nth-child(4n+2 of .qc-chip) { background: var(--row-a); }
+.qc-grid .qc-chip:nth-child(4n+3 of .qc-chip),
+.qc-grid .qc-chip:nth-child(4n+4 of .qc-chip) { background: var(--row-b); }
+.qc-grid .qc-chip:nth-child(4n+1 of .qc-chip):hover,
+.qc-grid .qc-chip:nth-child(4n+2 of .qc-chip):hover { background: var(--row-a-h); border-color: transparent; }
+.qc-grid .qc-chip:nth-child(4n+3 of .qc-chip):hover,
+.qc-grid .qc-chip:nth-child(4n+4 of .qc-chip):hover { background: var(--row-b-h); border-color: transparent; }
