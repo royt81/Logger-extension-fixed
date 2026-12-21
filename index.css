@@ -2662,3 +2662,42 @@ body {
 .notes-top .notes-back { flex: 1; min-width: 0; }
 .notes-close { width: 28px; height: 28px; flex: none; }
 .notes-legend { display: none; }
+
+/* MaLo-ID Validator: same look as the IBAN Validator */
+#maloPanel { display: flex; flex-direction: column; gap: 8px; }
+
+/* v1.6.2 · colours and spacing from the earlier Logger:
+   purple date card, blue link card, gray / blue log lines, less padding */
+:root {
+  --tint-date: #f4effc;  --tint-date-line: #e3d8f6;
+  --tint-links: #e8f3fa;
+  --row-a: #e8ecef;  --row-a-h: #dce2e7;
+  --row-b: #d3ebf5;  --row-b-h: #c1e1ee;
+  --row-copied: #d4f5e4;
+}
+:root[data-theme="warm"] {
+  --tint-date: #f7eee6;  --tint-date-line: #ecdccb;
+  --tint-links: #f3ece2;
+  --row-a: #efe9e2;  --row-a-h: #e6ddd2;
+  --row-b: #f7e4cf;  --row-b-h: #f0d6ba;
+  --row-copied: #dcefd9;
+}
+:root[data-theme="dark"] {
+  --tint-date: #10183a;  --tint-date-line: #1e2a5c;
+  --tint-links: #001f33;
+  --row-a: #0c2332;  --row-a-h: #12303f;
+  --row-b: #003049;  --row-b-h: #003c5a;
+  --row-copied: #004a35;
+}
+#oldDate { background: var(--tint-date); border-color: var(--tint-date-line); padding: 8px; gap: 5px; }
+.dateUnit { background: var(--card); padding: 6px 9px; border-radius: 10px; }
+#shortcutsWrapper { background: var(--tint-links); padding: 8px; }
+#eventList { display: flex; flex-direction: column; gap: 4px; padding: 6px; }
+#eventList .item { padding: 6px 10px; border-radius: 9px; font-size: 13.5px; font-weight: 600; }
+#eventList .item-even, #eventList.editing .item-even:hover { background: var(--row-a); }
+#eventList .item-odd,  #eventList.editing .item-odd:hover  { background: var(--row-b); }
+#eventList .item-even:hover { background: var(--row-a-h); }
+#eventList .item-odd:hover  { background: var(--row-b-h); }
+#eventList .item.just-copied { background: var(--row-copied); }
+.item-prefix { font-weight: 400; color: var(--txt2); }
+.item-text-plain .item-prefix { color: var(--txt3); }

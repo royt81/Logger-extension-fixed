@@ -507,7 +507,7 @@ function buildLogList() {
     buildLogList();
   });
   eventList.setAttribute('aria-label', 'Log lines');
-  eventList.classList.toggle('editing', logEditMode);
+  eventList.classList.toggle('editing', logEditMode === true);
 
   if (logEditMode) {
     const hint = document.createElement('div');
@@ -528,8 +528,12 @@ function buildLogList() {
     const text = document.createElement('span');
     text.className = 'item-text';
     // An entry with no label copies just the date and initials.
-    text.textContent = shortLabel || `${dateToday} ${workerInitials}:`;
-    if (!shortLabel) text.classList.add('item-text-plain');
+    // Same look as the copied line: date and initials, then the label.
+    const prefix = document.createElement('span');
+    prefix.className = 'item-prefix';
+    prefix.textContent = `${dateToday} ${workerInitials}:`;
+    text.appendChild(prefix);
+    if (shortLabel) text.appendChild(document.createTextNode(' ' + shortLabel));
     if (own === true) {
       const star = svgIcon('star', 12);
       star.classList.add('own-star');
@@ -1077,6 +1081,81 @@ function buildIbanPanel(el) {
   el.appendChild(result);
   el.appendChild(bottomRow);
   input.focus();
+}
+
+// ── MaLo-ID Validator ────────────────────────────────────────────────
+// BDEW rule: digits 1,3,5,7,9 summed; digits 2,4,6,8,10 summed and doubled;
+// the check digit fills the total up to the next multiple of 10 (10 → 0).
+function maloCheckDigit(first10) {
+  let odd = 0, even = 0;
+  for (let i = 0; i < 10; i++) {
+    const d = Number(first10[i]);
+    if (i % 2 === 0) odd += d; else even += d;
+  }
+  return (10 - ((odd + even * 2) % 10)) % 10;
+}
+
+function validateMaLo(id) {
+  if (!/^\d+$/.test(id)) return { valid: false, reason: 'Only digits allowed' };
+  if (id.length === 10) return { valid: false, reason: 'Only 10 digits \u2014 the last digit would be ' + maloCheckDigit(id) };
+  if (id.length !== 11) return { valid: false, reason: 'A MaLo-ID has 11 digits (got ' + id.length + ')' };
+  const expected = maloCheckDigit(id);
+  if (Number(id[10]) !== expected) return { valid: false, reason: 'Check digit wrong \u2014 the last digit should be ' + expected };
+  return { valid: true };
+}
+
+function buildMaloPanel() {
+  const el = document.createElement('div');
+  el.id = 'maloPanel';
+  const input = document.createElement('input');
+  input.className = 'iban-input';
+  input.placeholder = 'Enter MaLo-ID\u2026';
+  input.spellcheck = false;
+  input.inputMode = 'numeric';
+  input.setAttribute('aria-label', 'MaLo-ID');
+  const result = document.createElement('div');
+  result.className = 'iban-result';
+  result.setAttribute('aria-live', 'polite');
+  const bottomRow = document.createElement('div');
+  bottomRow.className = 'iban-bottom-row';
+  const formatted = document.createElement('div');
+  formatted.className = 'iban-formatted';
+  const copyBtn = document.createElement('button');
+  copyBtn.className = 'iban-copy-btn';
+  copyBtn.textContent = 'Copy';
+  copyBtn.style.display = 'none';
+  const clean = () => input.value.replace(/[\s.\-]+/g, '');
+  copyBtn.addEventListener('click', () => {
+    copyText(clean()).then((ok) => {
+      if (!ok) return;
+      copyBtn.textContent = 'Copied!';
+      setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1500);
+    });
+  });
+  input.addEventListener('input', () => {
+    const raw = clean();
+    if (!raw) {
+      result.textContent = ''; result.className = 'iban-result';
+      formatted.textContent = ''; copyBtn.style.display = 'none'; return;
+    }
+    const check = validateMaLo(raw);
+    if (check.valid) {
+      result.textContent = '\u2713 Valid MaLo-ID';
+      result.className = 'iban-result iban-valid';
+      formatted.textContent = raw;
+      copyBtn.style.display = 'inline-block';
+    } else {
+      result.textContent = '\u2717 ' + check.reason;
+      result.className = 'iban-result iban-invalid';
+      formatted.textContent = ''; copyBtn.style.display = 'none';
+    }
+  });
+  bottomRow.appendChild(formatted);
+  bottomRow.appendChild(copyBtn);
+  el.appendChild(input);
+  el.appendChild(result);
+  el.appendChild(bottomRow);
+  return el;
 }
 
 // IBAN country code → [expected length, country name]
@@ -1837,6 +1916,7 @@ function getBuiltInTools() {
     { name: 'ABC',             action: () => togglePhoneticSidebar() },
     { name: 'MP Calculator',   action: () => { closeAllSidebars(); toggleMPCalculator(); } },
     { name: 'IBAN Validator',  action: () => { closeAllSidebars(); toggleIbanPanel(); } },
+    { name: 'MaLo-ID Validator', action: () => { closeAllSidebars(); openToolPanel('malo'); } },
     { name: 'Compare text',    action: () => { closeAllSidebars(); toggleTextCompare(); } },
     { name: 'Update Info',     action: () => { closeAllSidebars(); openToolPanel('update'); } },
   ].map((t) => ({ ...t, desc: TOOL_DESCRIPTIONS[t.name] || '' }));
@@ -2944,6 +3024,7 @@ const TOOL_DESCRIPTIONS = {
   'ABC':            'German spelling alphabet for names on the phone',
   'MP Calculator':  'Works out yearly kWh from the monthly prepayment',
   'IBAN Validator': 'Checks an IBAN and formats it for copying',
+  'MaLo-ID Validator': 'Checks the check digit of a Marktlokations-ID',
   'Compare text':   'Shows what changed between two texts',
   'Update Info':    'Loads the team\u2019s latest lists and links',
 };
@@ -2951,6 +3032,7 @@ const TOOL_DESCRIPTIONS = {
 const TOOL_PANELS = {
   mp:       { title: 'MP Calculator',  desc: 'Works out the yearly consumption from the monthly prepayment. MP in brutto, GP in netto, AP in netto.' },
   iban:     { title: 'IBAN Validator', desc: 'Checks an IBAN and formats it for copying.' },
+  malo:     { title: 'MaLo-ID Validator', desc: 'Checks a Marktlokations-ID (11 digits) for typos using its check digit.' },
   compare:  { title: 'Compare text',   desc: 'Paste two texts to see what changed between them.' },
   update:   { title: 'Update Info',    desc: 'Paste the team JSON and press Apply. Your own entries are kept.' },
   settings: { title: 'Settings',       desc: '' },
@@ -3029,6 +3111,8 @@ function openToolPanel(key) {
     const el = document.getElementById('ibanPanel');
     if (!el.childElementCount) buildIbanPanel(el);
     body.appendChild(el);
+  } else if (key === 'malo') {
+    body.appendChild(buildMaloPanel());
   } else if (key === 'update') {
     openUpdateInfoForm();
     body.appendChild(updateInfoFormEl);
@@ -3293,6 +3377,10 @@ const TOOL_HELP = {
     'Enter the monthly prepayment (MP, gross), the base price (GP, net per month) and the ' +
     'work price (AP, net in ct/kWh). It works out how many kWh a year that prepayment covers, ' +
     'so you can see whether a customer\u2019s Abschlag fits their consumption.',
+  'MaLo-ID Validator':
+    'Type or paste a Marktlokations-ID. It checks that it has 11 digits and that the last digit (the check ' +
+    'digit, BDEW rule) is right. A valid result only means there is no typo: it does not show that the ' +
+    'MaLo-ID exists or belongs to the customer. With 10 digits it shows which last digit is missing.',
   'IBAN Validator':
     'Type or paste an IBAN. It checks the country, the length and the check digits, and shows ' +
     'the IBAN in groups of four. Copy gives you the IBAN without spaces.',
