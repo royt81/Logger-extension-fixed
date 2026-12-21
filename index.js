@@ -498,11 +498,6 @@ function buildLogList() {
   const workerInitials = nameInput.value.toUpperCase();
   eventList.innerHTML = '';
 
-  const right = document.createElement('span');
-  right.className = 'section-right';
-  const meta = document.createElement('span');
-  meta.className = 'section-meta';
-  meta.textContent = `${dateToday} \u00b7 ${workerInitials}`;
   const editBtn = makePill(logEditMode ? 'check' : 'pen', logEditMode ? 'Done' : 'Edit',
     logEditMode ? 'Finish editing' : 'Add, edit or remove log lines');
   editBtn.addEventListener('click', (e) => {
@@ -511,10 +506,7 @@ function buildLogList() {
     closeNoteForm();
     buildLogList();
   });
-  right.appendChild(meta);
-  right.appendChild(editBtn);
-  const head = makeSectionHead('Log lines', right);
-  eventList.appendChild(head);
+  eventList.setAttribute('aria-label', 'Log lines');
   eventList.classList.toggle('editing', logEditMode);
 
   if (logEditMode) {
@@ -600,6 +592,10 @@ function buildLogList() {
     });
     eventList.appendChild(add);
   }
+  const foot = document.createElement('div');
+  foot.className = 'log-foot';
+  foot.appendChild(editBtn);
+  eventList.appendChild(foot);
 }
 
 // Edit mode for the log lines (the Edit / Done button in the card).
@@ -3008,7 +3004,8 @@ function openToolPanel(key) {
   const helpText = TOOL_HELP[info.title] ? makeHelpText(TOOL_HELP[info.title]) : null;
   if (helpText) head.appendChild(makeHelpButton(info.title, helpText));
   head.appendChild(close);
-  toolPanelEl.appendChild(head);
+  // Notes has no title bar: its close button sits in the Quick copy row.
+  if (key !== 'notes') toolPanelEl.appendChild(head);
   if (helpText) toolPanelEl.appendChild(helpText);
 
   if (info.desc) {
@@ -3412,7 +3409,11 @@ function renderNotesContent() {
       renderNotesContent();
     });
     back.classList.add('notes-back');
-    root.appendChild(back);
+    const top = document.createElement('div');
+    top.className = 'notes-top';
+    top.appendChild(back);
+    top.appendChild(makeNotesClose());
+    root.appendChild(top);
 
     const newBtn = makePill('plus', 'New', 'Add a text here');
     const head = makeSectionHead(notesView.folder || notesView.lib, newBtn);
@@ -3444,13 +3445,8 @@ function renderNotesContent() {
   // ── Start: Quick copy, then the libraries ──
   renderQuickCopySection(root);
 
-  const newBtn = makePill('plus', 'New', 'Add a longer text');
-  const libHead = makeSectionHead('Libraries', newBtn);
+  const libHead = makeSectionHead('Libraries');
   root.appendChild(libHead);
-  newBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    openTextForm(libHead, null, { library: MY_LIBRARY, folder: '' });
-  });
   libraryNames(texts).forEach((name) => {
     const n = texts.filter((t) => t.library === name).length;
     const row = makeNavRow('book', name, () => { notesView.lib = name; notesView.folder = null; renderNotesContent(); }, countLabel(n));
@@ -3463,13 +3459,15 @@ function renderNotesContent() {
     root.appendChild(row);
   });
 
-  const legend = document.createElement('div');
-  legend.className = 'notes-legend';
-  const star = svgIcon('star', 13);
-  star.classList.add('own-star');
-  legend.appendChild(star);
-  legend.appendChild(document.createTextNode('Added by you. Kept when the team lists are updated.'));
-  root.appendChild(legend);
+  const newRow = document.createElement('div');
+  newRow.className = 'notes-new-row';
+  const newBtn = makePill('plus', 'New', 'Add a longer text');
+  newBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openTextForm(newRow, null, { library: MY_LIBRARY, folder: '' });
+  });
+  newRow.appendChild(newBtn);
+  root.appendChild(newRow);
 }
 
 function countLabel(n) { return n === 1 ? '1 text' : `${n} texts`; }
@@ -3511,10 +3509,25 @@ function makeNavRow(icon, name, onOpen, meta) {
   return row;
 }
 
+// Close button for the Notes panel (it has no title bar).
+function makeNotesClose() {
+  const close = document.createElement('button');
+  close.className = 'tool-panel-btn notes-close';
+  close.title = 'Close Notes (Esc)';
+  close.setAttribute('aria-label', 'Close Notes');
+  close.appendChild(svgIcon('x', 16));
+  close.addEventListener('click', (e) => { e.stopPropagation(); goHome(); });
+  return close;
+}
+
 // ── Quick copy ───────────────────────────────────────────────────────
 function renderQuickCopySection(root) {
   const add = makePill('plus', 'Add', 'Add a quick-copy text');
-  const head = makeSectionHead('Quick copy', add);
+  const right = document.createElement('span');
+  right.className = 'section-right';
+  right.appendChild(add);
+  right.appendChild(makeNotesClose());
+  const head = makeSectionHead('Quick copy', right);
   root.appendChild(head);
   const wrap = document.createElement('div');
   wrap.className = 'qc-chips qc-grid';

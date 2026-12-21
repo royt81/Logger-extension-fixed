@@ -2654,3 +2654,11 @@ body {
 .log-add-btn:hover { background: var(--inner); }
 #eventList > .entry-form { margin: 4px 0; }
 .settings-btn-wide { width: 100%; }
+
+/* v1.6.1 · less dead space: Edit at the bottom right, Notes without title bar */
+.log-foot { display: flex; justify-content: flex-end; padding: 6px 4px 2px; }
+.notes-new-row { display: flex; justify-content: flex-end; padding: 6px 2px 0; }
+.notes-top { display: flex; align-items: center; gap: 6px; }
+.notes-top .notes-back { flex: 1; min-width: 0; }
+.notes-close { width: 28px; height: 28px; flex: none; }
+.notes-legend { display: none; }
