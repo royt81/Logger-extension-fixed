@@ -264,8 +264,13 @@ function buildSections() {
     openLinkForm();
   });
 
-  shortcutsWrapper.appendChild(makeSectionHead('Links', linksAddBtn));
+  shortcutsWrapper.appendChild(makeSectionHead('Links'));
   shortcutsWrapper.appendChild(shortcutsTable);
+  // Add sits at the bottom right, like Edit in the log card.
+  const linksFoot = document.createElement('div');
+  linksFoot.className = 'links-foot';
+  linksFoot.appendChild(linksAddBtn);
+  shortcutsWrapper.appendChild(linksFoot);
 
   const mpCalculator = document.createElement('div');
   mpCalculator.id = 'MPCalculator';
